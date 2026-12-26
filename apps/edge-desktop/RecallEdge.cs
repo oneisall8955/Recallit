@@ -45,6 +45,11 @@ namespace RecallEdge
         public int ProxyPort { get; set; }
         public string ProxyUsername { get; set; }
         public string ProxyPassword { get; set; }
+        public int HubPort { get; set; }
+        public bool HubAllowLan { get; set; }
+        public bool HubAutoStart { get; set; }
+        public bool HubOpenBrowserOnReady { get; set; }
+        public string HubDataDir { get; set; }
 
         public EdgeConfig()
         {
@@ -65,12 +70,21 @@ namespace RecallEdge
             ProxyPort = 7890;
             ProxyUsername = "";
             ProxyPassword = "";
+            HubPort = 3456;
+            HubAllowLan = false;
+            HubAutoStart = true;
+            HubOpenBrowserOnReady = false;
+            HubDataDir = "";
         }
 
         public static string GetConfigDir()
         {
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+#if EMBEDDED_HUB
+            return Path.Combine(appData, "RecallDesktop");
+#else
             return Path.Combine(appData, "RecallEdge");
+#endif
         }
 
         public static string GetConfigPath()
@@ -102,14 +116,24 @@ namespace RecallEdge
             if (string.IsNullOrWhiteSpace(cfg.ProxyMode)) cfg.ProxyMode = "system";
             if (string.IsNullOrWhiteSpace(cfg.ProxyProtocol)) cfg.ProxyProtocol = "http";
             if (cfg.ProxyPort <= 0 || cfg.ProxyPort > 65535) cfg.ProxyPort = 7890;
+            if (cfg.HubPort <= 0 || cfg.HubPort > 65535) cfg.HubPort = 3456;
+            bool dirty = false;
             if (string.IsNullOrWhiteSpace(cfg.NodeId))
             {
                 string slug = Regex.Replace(cfg.NodeName.ToLowerInvariant(), "[^a-z0-9_-]+", "-").Trim('-');
                 if (string.IsNullOrEmpty(slug)) slug = "desktop";
                 if (slug.Length > 16) slug = slug.Substring(0, 16);
                 cfg.NodeId = string.Format("desktop-{0}-{1}", slug, Guid.NewGuid().ToString("N").Substring(0, 6));
-                cfg.Save();
+                dirty = true;
             }
+#if EMBEDDED_HUB
+            if (string.IsNullOrWhiteSpace(cfg.EdgeToken))
+            {
+                cfg.EdgeToken = "rc_" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N").Substring(0, 4);
+                dirty = true;
+            }
+#endif
+            if (dirty) cfg.Save();
             return cfg;
         }
 
@@ -141,6 +165,11 @@ namespace RecallEdge
             c.ProxyPort = ProxyPort;
             c.ProxyUsername = ProxyUsername;
             c.ProxyPassword = ProxyPassword;
+            c.HubPort = HubPort;
+            c.HubAllowLan = HubAllowLan;
+            c.HubAutoStart = HubAutoStart;
+            c.HubOpenBrowserOnReady = HubOpenBrowserOnReady;
+            c.HubDataDir = HubDataDir;
             return c;
         }
     }
@@ -2097,6 +2126,26 @@ namespace RecallEdge
         private Button _btnSyncInc;
         private Button _btnSyncFull;
 
+#if EMBEDDED_HUB
+        private EmbeddedHubManager _hubManager;
+        private System.Windows.Shapes.Ellipse _localHubDot;
+        private TextBlock _localHubBadgeText;
+        private TextBlock _embeddedStateText;
+        private TextBlock _embeddedPidText;
+        private TextBlock _embeddedUrlText;
+        private TextBlock _embeddedDataDirText;
+        private TextBlock _embeddedRuntimeText;
+        private TextBlock _embeddedErrorText;
+        private TextBox _hubPortBox;
+        private TextBox _hubDataDirBox;
+        private CheckBox _chkHubAllowLan;
+        private CheckBox _chkHubAutoStart;
+        private CheckBox _chkHubOpenBrowser;
+        private Button _btnLocalHubStart;
+        private Button _btnLocalHubRestart;
+        private Button _btnLocalHubStop;
+#endif
+
         private static void FireAndForget(Task task)
         {
             // Intentionally unawaited background UI action
@@ -2111,11 +2160,20 @@ namespace RecallEdge
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768;
             _config = EdgeConfig.Load();
 
+#if EMBEDDED_HUB
+            Title = "Recall Desktop · 留痕桌面一体版 (Hub + Edge)";
+            Width = 940;
+            Height = 720;
+            MinWidth = 820;
+            MinHeight = 620;
+            _hubManager = new EmbeddedHubManager(AppendLog, RefreshEmbeddedHubUi);
+#else
             Title = "Recall Edge · 留痕边缘助手";
             Width = 880;
             Height = 700;
             MinWidth = 780;
             MinHeight = 610;
+#endif
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = new SolidColorBrush(Color.FromRgb(0xFA, 0xF9, 0xF7));
             FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI, sans-serif");
@@ -2125,14 +2183,30 @@ namespace RecallEdge
             LoadConfigToUi();
             InitTray();
 
+#if EMBEDDED_HUB
+            AppendLog("INFO", "Recall Desktop 一体版启动完成。配置文件：" + EdgeConfig.GetConfigPath());
+            RefreshEmbeddedHubUi();
+#else
             AppendLog("INFO", "Recall Edge 启动完成。配置文件：" + EdgeConfig.GetConfigPath());
+#endif
 
             Loaded += delegate
             {
+#if EMBEDDED_HUB
+                if (_config.HubAutoStart)
+                {
+                    FireAndForget(StartEmbeddedHubAndConnectAsync());
+                }
+                else if (!string.IsNullOrWhiteSpace(_config.EdgeToken))
+                {
+                    StartConnectLoop();
+                }
+#else
                 if (!string.IsNullOrWhiteSpace(_config.EdgeToken))
                 {
                     StartConnectLoop();
                 }
+#endif
                 if (!string.IsNullOrWhiteSpace(_config.V2exCookie) || !string.IsNullOrWhiteSpace(_config.V2exPat))
                 {
                     FireAndForget(Task.Run(delegate { return CheckV2exAuthAsync(); }));
@@ -2205,6 +2279,21 @@ namespace RecallEdge
             }
 
             StackPanel titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+#if EMBEDDED_HUB
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = "Recall Desktop · 留痕桌面一体版",
+                FontSize = 16,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17))
+            });
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = "内嵌本地 Hub 服务与 Web 界面 · V2EX 多方式授权 · SOCKS5h 代理 · 托盘常驻",
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x78, 0x71, 0x6C))
+            });
+#else
             titleStack.Children.Add(new TextBlock
             {
                 Text = "Recall Edge · 留痕边缘助手",
@@ -2218,12 +2307,36 @@ namespace RecallEdge
                 FontSize = 11.5,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x78, 0x71, 0x6C))
             });
+#endif
             brandPanel.Children.Add(mark);
             brandPanel.Children.Add(titleStack);
             Grid.SetColumn(brandPanel, 0);
             header.Children.Add(brandPanel);
 
             StackPanel badgesPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+#if EMBEDDED_HUB
+            Border localHubBadge = CreateStatusBadge("本地 Hub 未启动", out _localHubDot, out _localHubBadgeText);
+            localHubBadge.Margin = new Thickness(0, 0, 8, 0);
+            localHubBadge.MouseLeftButtonUp += delegate { _tabs.SelectedIndex = 0; };
+            badgesPanel.Children.Add(localHubBadge);
+
+            Border hubBadge = CreateStatusBadge("Edge 未连接", out _hubDot, out _hubBadgeText);
+            hubBadge.Margin = new Thickness(0, 0, 8, 0);
+            hubBadge.MouseLeftButtonUp += delegate { _tabs.SelectedIndex = 1; };
+
+            Border v2exBadge = CreateStatusBadge("V2EX 未检测", out _v2exDot, out _v2exBadgeText);
+            v2exBadge.Margin = new Thickness(0, 0, 8, 0);
+            v2exBadge.MouseLeftButtonUp += delegate { _tabs.SelectedIndex = 2; };
+
+            badgesPanel.Children.Add(hubBadge);
+            badgesPanel.Children.Add(v2exBadge);
+
+            Button btnOpenWebHeader = CreateAccentButton("打开 Web 界面");
+            btnOpenWebHeader.Padding = new Thickness(11, 4, 11, 4);
+            btnOpenWebHeader.FontSize = 11.5;
+            btnOpenWebHeader.Click += delegate { OpenLocalWebUi(); };
+            badgesPanel.Children.Add(btnOpenWebHeader);
+#else
             Border hubBadge = CreateStatusBadge("Hub 未连接", out _hubDot, out _hubBadgeText);
             hubBadge.Margin = new Thickness(0, 0, 8, 0);
             hubBadge.MouseLeftButtonUp += delegate { _tabs.SelectedIndex = 0; };
@@ -2233,19 +2346,22 @@ namespace RecallEdge
 
             badgesPanel.Children.Add(hubBadge);
             badgesPanel.Children.Add(v2exBadge);
+#endif
             Grid.SetColumn(badgesPanel, 1);
             header.Children.Add(badgesPanel);
 
             Grid.SetRow(header, 0);
             root.Children.Add(header);
 
-            // 4 Dedicated Tabs
             _tabs = new TabControl
             {
                 Background = Brushes.White,
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0xE7, 0xE5, 0xE4)),
                 BorderThickness = new Thickness(1)
             };
+#if EMBEDDED_HUB
+            _tabs.Items.Add(BuildEmbeddedHubTab());
+#endif
             _tabs.Items.Add(BuildHubTab());
             _tabs.Items.Add(BuildV2exAuthTab());
             _tabs.Items.Add(BuildProxyTab());
@@ -2960,6 +3076,14 @@ namespace RecallEdge
             _proxyPortBox.Text = _config.ProxyPort.ToString();
             _proxyUserBox.Text = _config.ProxyUsername ?? "";
             _proxyPassBox.Password = _config.ProxyPassword ?? "";
+
+#if EMBEDDED_HUB
+            if (_hubPortBox != null) _hubPortBox.Text = _config.HubPort.ToString();
+            if (_hubDataDirBox != null) _hubDataDirBox.Text = _config.HubDataDir ?? "";
+            if (_chkHubAllowLan != null) _chkHubAllowLan.IsChecked = _config.HubAllowLan;
+            if (_chkHubAutoStart != null) _chkHubAutoStart.IsChecked = _config.HubAutoStart;
+            if (_chkHubOpenBrowser != null) _chkHubOpenBrowser.IsChecked = _config.HubOpenBrowserOnReady;
+#endif
         }
 
         private void SaveUiToConfig()
@@ -2991,6 +3115,19 @@ namespace RecallEdge
             _config.ProxyUsername = (_proxyUserBox.Text ?? "").Trim();
             _config.ProxyPassword = _proxyPassBox.Password ?? "";
 
+#if EMBEDDED_HUB
+            if (_hubPortBox != null)
+            {
+                int hPort;
+                if (!int.TryParse((_hubPortBox.Text ?? "").Trim(), out hPort) || hPort <= 0 || hPort > 65535) hPort = 3456;
+                _config.HubPort = hPort;
+            }
+            if (_hubDataDirBox != null) _config.HubDataDir = (_hubDataDirBox.Text ?? "").Trim();
+            if (_chkHubAllowLan != null) _config.HubAllowLan = (_chkHubAllowLan.IsChecked == true);
+            if (_chkHubAutoStart != null) _config.HubAutoStart = (_chkHubAutoStart.IsChecked == true);
+            if (_chkHubOpenBrowser != null) _config.HubOpenBrowserOnReady = (_chkHubOpenBrowser.IsChecked == true);
+#endif
+
             _config.Save();
             ApplyAutostart(_config.StartWithWindows);
         }
@@ -3002,14 +3139,19 @@ namespace RecallEdge
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run", true))
                 {
                     if (key == null) return;
+#if EMBEDDED_HUB
+                    string regName = "RecallDesktop";
+#else
+                    string regName = "RecallEdge";
+#endif
                     if (enable)
                     {
                         string exePath = Process.GetCurrentProcess().MainModule.FileName;
-                        key.SetValue("RecallEdge", "\"" + exePath + "\"");
+                        key.SetValue(regName, "\"" + exePath + "\"");
                     }
-                    else if (key.GetValue("RecallEdge") != null)
+                    else if (key.GetValue(regName) != null)
                     {
-                        key.DeleteValue("RecallEdge", false);
+                        key.DeleteValue(regName, false);
                     }
                 }
             }
@@ -3023,10 +3165,40 @@ namespace RecallEdge
         {
             _trayIcon = new System.Windows.Forms.NotifyIcon();
             _trayIcon.Icon = _appDrawingIcon != null ? _appDrawingIcon : System.Drawing.SystemIcons.Application;
+#if EMBEDDED_HUB
+            _trayIcon.Text = "Recall Desktop · 留痕桌面一体版";
+#else
             _trayIcon.Text = "Recall Edge · 留痕边缘助手";
+#endif
             _trayIcon.Visible = true;
 
             System.Windows.Forms.ContextMenuStrip menu = new System.Windows.Forms.ContextMenuStrip();
+#if EMBEDDED_HUB
+            menu.Items.Add("打开 Recall Web 界面", null, delegate { OpenLocalWebUi(); });
+            menu.Items.Add("打开桌面控制台", null, delegate { RestoreWindow(); });
+            menu.Items.Add("重启本地 Hub", null, delegate
+            {
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    SaveUiToConfig();
+                    FireAndForget(RestartEmbeddedHubAndConnectAsync());
+                }));
+            });
+            menu.Items.Add("立即同步 V2EX", null, delegate
+            {
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    SaveUiToConfig();
+                    FireAndForget(Task.Run(delegate { return RunDirectSyncAsync(false); }));
+                }));
+            });
+            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+            menu.Items.Add("退出（停止 Hub 与 Edge）", null, delegate
+            {
+                _exiting = true;
+                Dispatcher.BeginInvoke(new Action(delegate { Close(); }));
+            });
+#else
             menu.Items.Add("打开主窗口", null, delegate { RestoreWindow(); });
             menu.Items.Add("立即同步 V2EX", null, delegate
             {
@@ -3042,6 +3214,7 @@ namespace RecallEdge
                 _exiting = true;
                 Dispatcher.BeginInvoke(new Action(delegate { Close(); }));
             });
+#endif
 
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.DoubleClick += delegate { RestoreWindow(); };
@@ -3065,11 +3238,22 @@ namespace RecallEdge
                 Hide();
                 if (_trayIcon != null)
                 {
+#if EMBEDDED_HUB
+                    _trayIcon.ShowBalloonTip(2500, "Recall Desktop", "已最小化到系统托盘，本地 Hub 与 Edge 后台继续运行。", System.Windows.Forms.ToolTipIcon.Info);
+#else
                     _trayIcon.ShowBalloonTip(2500, "Recall Edge", "已最小化到系统托盘，后台保持连接。", System.Windows.Forms.ToolTipIcon.Info);
+#endif
                 }
                 return;
             }
             DisconnectHub();
+#if EMBEDDED_HUB
+            if (_hubManager != null)
+            {
+                _hubManager.Dispose();
+                _hubManager = null;
+            }
+#endif
             if (_trayIcon != null)
             {
                 _trayIcon.Visible = false;
@@ -3077,6 +3261,259 @@ namespace RecallEdge
                 _trayIcon = null;
             }
         }
+
+#if EMBEDDED_HUB
+        private void OpenLocalWebUi()
+        {
+            int port = (_hubManager != null && _hubManager.ActivePort > 0) ? _hubManager.ActivePort : _config.HubPort;
+            try
+            {
+                Process.Start(string.Format("http://127.0.0.1:{0}", port));
+            }
+            catch (Exception ex)
+            {
+                AppendLog("ERROR", "打开浏览器失败: " + ex.Message);
+            }
+        }
+
+        private async Task StartEmbeddedHubAndConnectAsync()
+        {
+            string token = await _hubManager.StartAsync(_config.Clone());
+            bool hubReady = (_hubManager.State == "running" || _hubManager.State == "external");
+            if (hubReady)
+            {
+                string localUrl = string.Format("http://127.0.0.1:{0}", _hubManager.ActivePort);
+                _config.HubUrl = localUrl;
+                if (!string.IsNullOrEmpty(token)) _config.EdgeToken = token;
+                _config.Save();
+
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _hubUrlBox.Text = localUrl;
+                    _tokenPassBox.Password = _config.EdgeToken ?? "";
+                    _tokenTextBox.Text = _config.EdgeToken ?? "";
+                    StartConnectLoop();
+                    if (_config.HubOpenBrowserOnReady)
+                    {
+                        OpenLocalWebUi();
+                    }
+                }));
+            }
+        }
+
+        private async Task RestartEmbeddedHubAndConnectAsync()
+        {
+            DisconnectHub();
+            string token = await _hubManager.RestartAsync(_config.Clone());
+            bool hubReady = (_hubManager.State == "running" || _hubManager.State == "external");
+            if (hubReady)
+            {
+                string localUrl = string.Format("http://127.0.0.1:{0}", _hubManager.ActivePort);
+                _config.HubUrl = localUrl;
+                if (!string.IsNullOrEmpty(token)) _config.EdgeToken = token;
+                _config.Save();
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _hubUrlBox.Text = localUrl;
+                    _tokenPassBox.Password = _config.EdgeToken ?? "";
+                    _tokenTextBox.Text = _config.EdgeToken ?? "";
+                    StartConnectLoop();
+                }));
+            }
+        }
+
+        private void RefreshEmbeddedHubUi()
+        {
+            if (_hubManager == null) return;
+            Dispatcher.BeginInvoke(new Action(delegate
+            {
+                string st = _hubManager.State;
+                string badgeText = "本地 Hub 未启动";
+                string stateLabel = "已停止";
+                Color dotColor = Color.FromRgb(0xA8, 0xA2, 0x9E);
+
+                if (st == "starting")
+                {
+                    badgeText = "本地 Hub 启动中";
+                    stateLabel = "启动中...";
+                    dotColor = Color.FromRgb(0xD9, 0x77, 0x06);
+                }
+                else if (st == "running")
+                {
+                    badgeText = string.Format("本地 Hub 运行中 :{0}", _hubManager.ActivePort);
+                    stateLabel = "运行中（托管子进程）";
+                    dotColor = Color.FromRgb(0x05, 0x96, 0x69);
+                }
+                else if (st == "external")
+                {
+                    badgeText = string.Format("本地 Hub 外部复用 :{0}", _hubManager.ActivePort);
+                    stateLabel = "外部实例（自动复用）";
+                    dotColor = Color.FromRgb(0x02, 0x84, 0xC7);
+                }
+                else if (st == "error")
+                {
+                    badgeText = "本地 Hub 异常";
+                    stateLabel = "启动失败";
+                    dotColor = Color.FromRgb(0xE1, 0x1D, 0x48);
+                }
+
+                if (_localHubBadgeText != null) _localHubBadgeText.Text = badgeText;
+                if (_localHubDot != null) _localHubDot.Fill = new SolidColorBrush(dotColor);
+                if (_embeddedStateText != null) _embeddedStateText.Text = stateLabel;
+                if (_embeddedPidText != null) _embeddedPidText.Text = _hubManager.ManagedPid > 0 ? _hubManager.ManagedPid.ToString() : "—";
+                if (_embeddedUrlText != null) _embeddedUrlText.Text = string.Format("http://127.0.0.1:{0}", _hubManager.ActivePort > 0 ? _hubManager.ActivePort : _config.HubPort);
+                if (_embeddedDataDirText != null) _embeddedDataDirText.Text = !string.IsNullOrEmpty(_hubManager.ActiveDataDir) ? _hubManager.ActiveDataDir : EmbeddedHubManager.ResolveDataDir(_config);
+                if (_embeddedRuntimeText != null) _embeddedRuntimeText.Text = !string.IsNullOrEmpty(_hubManager.ActiveRuntimeInfo) ? _hubManager.ActiveRuntimeInfo : "待启动探测";
+                if (_embeddedErrorText != null)
+                {
+                    _embeddedErrorText.Text = _hubManager.LastError ?? "";
+                    _embeddedErrorText.Visibility = string.IsNullOrEmpty(_hubManager.LastError) ? Visibility.Collapsed : Visibility.Visible;
+                }
+                if (_btnLocalHubStart != null) _btnLocalHubStart.IsEnabled = (st == "stopped" || st == "error");
+                if (_btnLocalHubStop != null) _btnLocalHubStop.IsEnabled = (st == "running");
+                if (_btnLocalHubRestart != null) _btnLocalHubRestart.IsEnabled = (st != "starting");
+            }));
+        }
+
+        private TabItem BuildEmbeddedHubTab()
+        {
+            TabItem tab = new TabItem { Header = "  本地 Hub 服务  ", Padding = new Thickness(10, 5, 10, 5) };
+            ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            StackPanel panel = new StackPanel { Margin = new Thickness(20) };
+
+            panel.Children.Add(CreateSectionTitle("内嵌 Recall Hub 运行状态"));
+            Border card = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0xFA, 0xF9, 0xF7)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE7, 0xE5, 0xE4)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(16, 12, 16, 12),
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            Grid infoGrid = new Grid();
+            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(95) });
+            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (int r = 0; r < 5; r++) infoGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            _embeddedStateText = AddInfoRow(infoGrid, 0, "服务状态", "已停止");
+            _embeddedPidText = AddInfoRow(infoGrid, 1, "托管 PID", "—");
+            _embeddedUrlText = AddInfoRow(infoGrid, 2, "Web 地址", "http://127.0.0.1:3456");
+            _embeddedDataDirText = AddInfoRow(infoGrid, 3, "数据目录", EmbeddedHubManager.ResolveDataDir(_config));
+            _embeddedRuntimeText = AddInfoRow(infoGrid, 4, "运行时", "待启动探测");
+
+            StackPanel cardStack = new StackPanel();
+            cardStack.Children.Add(infoGrid);
+            _embeddedErrorText = new TextBlock
+            {
+                Text = "",
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0xE1, 0x1D, 0x48)),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 8, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            cardStack.Children.Add(_embeddedErrorText);
+            card.Child = cardStack;
+            panel.Children.Add(card);
+
+            StackPanel btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 18) };
+            Button btnOpen = CreateAccentButton("打开 Recall Web 界面");
+            btnOpen.Click += delegate { OpenLocalWebUi(); };
+            _btnLocalHubStart = CreateButton("启动 Hub", false);
+            _btnLocalHubStart.Margin = new Thickness(8, 0, 0, 0);
+            _btnLocalHubStart.Click += delegate
+            {
+                SaveUiToConfig();
+                FireAndForget(StartEmbeddedHubAndConnectAsync());
+            };
+            _btnLocalHubRestart = CreateButton("重启 Hub", false);
+            _btnLocalHubRestart.Margin = new Thickness(8, 0, 0, 0);
+            _btnLocalHubRestart.Click += delegate
+            {
+                SaveUiToConfig();
+                FireAndForget(RestartEmbeddedHubAndConnectAsync());
+            };
+            _btnLocalHubStop = CreateButton("停止 Hub", false);
+            _btnLocalHubStop.Margin = new Thickness(8, 0, 0, 0);
+            _btnLocalHubStop.Click += delegate { _hubManager.Stop(); };
+            Button btnOpenData = CreateButton("打开数据目录", false);
+            btnOpenData.Margin = new Thickness(8, 0, 0, 0);
+            btnOpenData.Click += delegate
+            {
+                string dir = EmbeddedHubManager.ResolveDataDir(_config);
+                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                Process.Start("explorer.exe", dir);
+            };
+            btnRow.Children.Add(btnOpen);
+            btnRow.Children.Add(_btnLocalHubStart);
+            btnRow.Children.Add(_btnLocalHubRestart);
+            btnRow.Children.Add(_btnLocalHubStop);
+            btnRow.Children.Add(btnOpenData);
+            panel.Children.Add(btnRow);
+
+            panel.Children.Add(CreateSectionTitle("本地 Hub 启动参数"));
+            Grid cfgGrid = new Grid();
+            cfgGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+            cfgGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _hubPortBox = new TextBox { Padding = new Thickness(7, 5, 7, 5) };
+            _hubDataDirBox = new TextBox { Padding = new Thickness(7, 5, 7, 5) };
+            FrameworkElement fPort = (FrameworkElement)CreateField("本地 Hub 端口", _hubPortBox);
+            fPort.Margin = new Thickness(0, 0, 12, 0);
+            FrameworkElement fData = (FrameworkElement)CreateField("自定义数据目录（留空使用默认或 portable 同级 data\\）", _hubDataDirBox);
+            Grid.SetColumn(fPort, 0);
+            Grid.SetColumn(fData, 1);
+            cfgGrid.Children.Add(fPort);
+            cfgGrid.Children.Add(fData);
+            panel.Children.Add(cfgGrid);
+
+            _chkHubAllowLan = new CheckBox { Content = "允许局域网其他设备访问（监听 0.0.0.0）", Margin = new Thickness(0, 8, 0, 5) };
+            _chkHubAutoStart = new CheckBox { Content = "启动软件时自动启动本地 Hub", Margin = new Thickness(0, 2, 0, 5) };
+            _chkHubOpenBrowser = new CheckBox { Content = "Hub 就绪后自动在浏览器打开 Web 界面", Margin = new Thickness(0, 2, 0, 10) };
+            panel.Children.Add(_chkHubAllowLan);
+            panel.Children.Add(_chkHubAutoStart);
+            panel.Children.Add(_chkHubOpenBrowser);
+
+            Button btnSaveHubCfg = CreateButton("保存 Hub 配置（重启生效）", true);
+            btnSaveHubCfg.HorizontalAlignment = HorizontalAlignment.Left;
+            btnSaveHubCfg.Click += delegate
+            {
+                SaveUiToConfig();
+                AppendLog("INFO", "已保存本地 Hub 配置，点击「重启 Hub」使端口/监听/数据目录生效。");
+            };
+            panel.Children.Add(btnSaveHubCfg);
+
+            sv.Content = panel;
+            tab.Content = sv;
+            return tab;
+        }
+
+        private static TextBlock AddInfoRow(Grid grid, int row, string label, string value)
+        {
+            TextBlock lbl = new TextBlock
+            {
+                Text = label,
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x78, 0x71, 0x6C)),
+                Margin = new Thickness(0, 3, 8, 3)
+            };
+            TextBlock val = new TextBlock
+            {
+                Text = value,
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17)),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 0, 3)
+            };
+            Grid.SetRow(lbl, row);
+            Grid.SetColumn(lbl, 0);
+            Grid.SetRow(val, row);
+            Grid.SetColumn(val, 1);
+            grid.Children.Add(lbl);
+            grid.Children.Add(val);
+            return val;
+        }
+#endif
 
         private static bool IsLocalOrPrivateHost(string host)
         {
@@ -3218,6 +3655,7 @@ namespace RecallEdge
                 string ts = DateTime.Now.ToString("HH:mm:ss");
                 Color col = Color.FromRgb(0xD4, 0xD4, 0xD8);
                 if (level == "SYNC") col = Color.FromRgb(0x34, 0xD3, 0x99);
+                else if (level == "HUB") col = Color.FromRgb(0x38, 0xBD, 0xF8);
                 else if (level == "WARN") col = Color.FromRgb(0xFB, 0xBF, 0x24);
                 else if (level == "ERROR") col = Color.FromRgb(0xFB, 0x71, 0x85);
                 else if (level == "INFO") col = Color.FromRgb(0x93, 0xC5, 0xFD);

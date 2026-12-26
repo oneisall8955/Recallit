@@ -52,3 +52,10 @@ Desktop.ini
 .gemini/
 tmp/
 temp/
+
+# Release packaging & bundles
+release/
+**/dist-bundle/
+*.zip
+*.sha256
+SHA256SUMS.txt

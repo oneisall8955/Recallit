@@ -1,6 +1,7 @@
 services:
   recall:
-    build: .
+    image: ghcr.io/oneisall8955/recallit:latest
+    # build: .
     container_name: recall
     restart: unless-stopped
     ports:
@@ -10,5 +11,8 @@ services:
       - HOST=0.0.0.0
       - PORT=3456
       - DATA_DIR=/data
+      - WEB_DIST_DIR=/app/web
+      # Optional: pin a stable Edge Auth Token so remote clients pair automatically
+      # - EDGE_AUTH_TOKEN=rc_your_token_here
     volumes:
       - ./data:/data

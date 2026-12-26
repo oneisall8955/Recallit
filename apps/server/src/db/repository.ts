@@ -1272,8 +1272,17 @@ export class RecallRepository {
       channels: Array.isArray(alertsRaw.channels) ? alertsRaw.channels : [],
     };
 
-    // Ensure an Edge auth token exists on first boot
-    if (!edge.authToken) {
+    // Sync Edge auth token from env var if explicitly supplied, or generate on first boot
+    const envEdgeToken = process.env.EDGE_AUTH_TOKEN?.trim();
+    if (envEdgeToken && envEdgeToken !== edge.authToken) {
+      edge.authToken = envEdgeToken;
+      this.db
+        .prepare(
+          `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        )
+        .run('edge', JSON.stringify(edge), new Date().toISOString());
+    } else if (!edge.authToken) {
       edge.authToken = `rc_${crypto.randomBytes(18).toString('hex')}`;
       this.db
         .prepare(

@@ -13,11 +13,13 @@
     "dev:server": "pnpm --filter @recall/server dev",
     "dev:web": "pnpm --filter @recall/web dev",
     "build": "pnpm --filter @recall/shared build && pnpm --filter @recall/web build && pnpm --filter @recall/server build",
+    "bundle:server": "pnpm --filter @recall/server bundle",
     "start": "node apps/server/dist/index.js",
     "serve": "pnpm build && pnpm start",
     "edge": "node apps/server/dist/edge/agent.js",
     "dev:edge": "pnpm --filter @recall/server exec tsx src/edge/agent.ts",
     "build:desktop": "powershell -NoProfile -ExecutionPolicy Bypass -File apps/edge-desktop/build.ps1",
+    "pack:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-windows.ps1",
     "test": "pnpm --filter @recall/server test",
     "typecheck": "pnpm -r typecheck"
   }

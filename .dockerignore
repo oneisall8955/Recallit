@@ -1,0 +1,17 @@
+node_modules
+**/node_modules
+dist
+**/dist
+**/dist-bundle
+release
+data
+**/data
+*.db*
+.git
+.github
+apps/edge-desktop
+apps/edge-extension
+scripts
+*.md
+.env*
+*.log

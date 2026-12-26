@@ -1,43 +1,38 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24-slim AS builder
+FROM --platform=$BUILDPLATFORM node:24-slim AS builder
 WORKDIR /app
 
 RUN corepack enable && corepack prepare pnpm@9.15.3 --activate
 
-COPY package.json pnpm-workspace.yaml tsconfig.base.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 
-RUN pnpm install --no-frozen-lockfile
+RUN pnpm install --frozen-lockfile
 
 COPY packages/shared packages/shared
 COPY apps/server apps/server
 COPY apps/web apps/web
 
-RUN pnpm build
+RUN pnpm build && pnpm --filter @recall/server bundle
 
 FROM node:24-slim AS runner
 WORKDIR /app
 
-ENV NODE_ENV=production
-ENV HOST=0.0.0.0
-ENV PORT=3456
-ENV DATA_DIR=/data
+LABEL org.opencontainers.image.source="https://github.com/oneisall8955/Recallit" \
+      org.opencontainers.image.description="Recall (留痕 / 觅迹) — Self-hosted personal memory & trace search hub" \
+      org.opencontainers.image.licenses="MIT"
 
-RUN corepack enable && corepack prepare pnpm@9.15.3 --activate
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=3456 \
+    DATA_DIR=/data \
+    WEB_DIST_DIR=/app/web
 
-COPY package.json pnpm-workspace.yaml ./
-COPY packages/shared/package.json packages/shared/
-COPY apps/server/package.json apps/server/
-COPY apps/web/package.json apps/web/
-
-RUN pnpm install --prod --no-frozen-lockfile
-
-COPY --from=builder /app/packages/shared/dist packages/shared/dist
-COPY --from=builder /app/apps/server/dist apps/server/dist
-COPY --from=builder /app/apps/web/dist apps/web/dist
+COPY --from=builder /app/apps/server/dist-bundle/server.mjs /app/server.mjs
+COPY --from=builder /app/apps/web/dist /app/web
 
 RUN mkdir -p /data
 VOLUME ["/data"]
@@ -46,4 +41,4 @@ EXPOSE 3456
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3456) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-CMD ["node", "apps/server/dist/index.js"]
+CMD ["node", "/app/server.mjs"]
