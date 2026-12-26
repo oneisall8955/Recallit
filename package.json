@@ -20,7 +20,7 @@
     "dev:edge": "pnpm --filter @recall/server exec tsx src/edge/agent.ts",
     "build:desktop": "powershell -NoProfile -ExecutionPolicy Bypass -File apps/edge-desktop/build.ps1",
     "pack:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-windows.ps1",
-    "test": "pnpm --filter @recall/server test",
-    "typecheck": "pnpm -r typecheck"
+    "test": "pnpm --filter @recall/shared build && pnpm --filter @recall/server test",
+    "typecheck": "pnpm --filter @recall/shared build && pnpm -r typecheck"
   }
 }

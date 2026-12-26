@@ -11,7 +11,7 @@ data
 .github
 apps/edge-desktop
 apps/edge-extension
-scripts
+/scripts
 *.md
 .env*
 *.log
