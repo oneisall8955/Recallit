@@ -2059,7 +2059,9 @@ namespace RecallEdge
         private System.Windows.Shapes.Ellipse _v2exDot;
         private TextBlock _v2exBadgeText;
 
-        private TabControl _tabs;
+        private readonly List<Button> _navButtons = new List<Button>();
+        private readonly List<UIElement> _tabPanels = new List<UIElement>();
+        private int _activeTabIndex = 0;
 
         // Tab 0: Hub 连接
         private TextBox _hubUrlBox;
@@ -2161,11 +2163,11 @@ namespace RecallEdge
             _config = EdgeConfig.Load();
 
 #if EMBEDDED_HUB
-            Title = "Recall Desktop · 留痕桌面一体版 (Hub + Edge)";
+            Title = "Recall Desktop · 留痕";
             Width = 940;
-            Height = 720;
-            MinWidth = 820;
-            MinHeight = 620;
+            Height = 740;
+            MinWidth = 840;
+            MinHeight = 640;
             _hubManager = new EmbeddedHubManager(AppendLog, RefreshEmbeddedHubUi);
 #else
             Title = "Recall Edge · 留痕边缘助手";
@@ -2175,9 +2177,10 @@ namespace RecallEdge
             MinHeight = 610;
 #endif
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = new SolidColorBrush(Color.FromRgb(0xFA, 0xF9, 0xF7));
+            Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF5, 0xF2));
             FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI, sans-serif");
 
+            ApplyWarmInputResources();
             LoadAppIcon();
             BuildUi();
             LoadConfigToUi();
@@ -2238,15 +2241,121 @@ namespace RecallEdge
             }
         }
 
+        private void ApplyWarmInputResources()
+        {
+            SolidColorBrush inputBorder = new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6));
+            SolidColorBrush inputFocus = new SolidColorBrush(Color.FromRgb(0x0F, 0x76, 0x6E));
+            SolidColorBrush inputBg = Brushes.White;
+            SolidColorBrush inputFg = new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17));
+
+            ControlTemplate tbTemplate = new ControlTemplate(typeof(TextBox));
+            FrameworkElementFactory tbBd = new FrameworkElementFactory(typeof(Border));
+            tbBd.Name = "Bd";
+            tbBd.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
+            tbBd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            tbBd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            tbBd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+            FrameworkElementFactory tbHost = new FrameworkElementFactory(typeof(ScrollViewer));
+            tbHost.Name = "PART_ContentHost";
+            tbHost.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 1, 2, 1));
+            tbBd.AppendChild(tbHost);
+            tbTemplate.VisualTree = tbBd;
+            Trigger tbFocus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+            tbFocus.Setters.Add(new Setter(Border.BorderBrushProperty, inputFocus, "Bd"));
+            tbTemplate.Triggers.Add(tbFocus);
+
+            Style tbStyle = new Style(typeof(TextBox));
+            tbStyle.Setters.Add(new Setter(Control.BackgroundProperty, inputBg));
+            tbStyle.Setters.Add(new Setter(Control.ForegroundProperty, inputFg));
+            tbStyle.Setters.Add(new Setter(Control.BorderBrushProperty, inputBorder));
+            tbStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
+            tbStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(7, 5, 7, 5)));
+            tbStyle.Setters.Add(new Setter(Control.TemplateProperty, tbTemplate));
+            Resources.Add(typeof(TextBox), tbStyle);
+
+            ControlTemplate pbTemplate = new ControlTemplate(typeof(PasswordBox));
+            FrameworkElementFactory pbBd = new FrameworkElementFactory(typeof(Border));
+            pbBd.Name = "Bd";
+            pbBd.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
+            pbBd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            pbBd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            pbBd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+            FrameworkElementFactory pbHost = new FrameworkElementFactory(typeof(ScrollViewer));
+            pbHost.Name = "PART_ContentHost";
+            pbHost.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 1, 2, 1));
+            pbBd.AppendChild(pbHost);
+            pbTemplate.VisualTree = pbBd;
+            Trigger pbFocus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+            pbFocus.Setters.Add(new Setter(Border.BorderBrushProperty, inputFocus, "Bd"));
+            pbTemplate.Triggers.Add(pbFocus);
+
+            Style pbStyle = new Style(typeof(PasswordBox));
+            pbStyle.Setters.Add(new Setter(Control.BackgroundProperty, inputBg));
+            pbStyle.Setters.Add(new Setter(Control.ForegroundProperty, inputFg));
+            pbStyle.Setters.Add(new Setter(Control.BorderBrushProperty, inputBorder));
+            pbStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
+            pbStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(7, 5, 7, 5)));
+            pbStyle.Setters.Add(new Setter(Control.TemplateProperty, pbTemplate));
+            Resources.Add(typeof(PasswordBox), pbStyle);
+        }
+
+        private void SelectTab(int index)
+        {
+            if (index < 0 || index >= _tabPanels.Count) return;
+            _activeTabIndex = index;
+            for (int i = 0; i < _tabPanels.Count; i++)
+            {
+                _tabPanels[i].Visibility = (i == index) ? Visibility.Visible : Visibility.Collapsed;
+            }
+            for (int i = 0; i < _navButtons.Count; i++)
+            {
+                bool active = (i == index);
+                Button b = _navButtons[i];
+                b.Background = active ? Brushes.White : Brushes.Transparent;
+                b.BorderBrush = active ? new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6)) : Brushes.Transparent;
+                b.Foreground = new SolidColorBrush(active ? Color.FromRgb(0x1C, 0x19, 0x17) : Color.FromRgb(0x57, 0x53, 0x4E));
+                b.FontWeight = active ? FontWeights.SemiBold : FontWeights.Medium;
+            }
+        }
+
+        private void AddNavTab(StackPanel navBar, Grid hostGrid, string label, UIElement content)
+        {
+            int idx = _tabPanels.Count;
+            Button pill = new Button
+            {
+                Content = label,
+                Padding = new Thickness(15, 7, 15, 7),
+                Margin = new Thickness(0, 0, 4, 0),
+                FontSize = 12.5,
+                Cursor = Cursors.Hand,
+                BorderThickness = new Thickness(1),
+                Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x57, 0x53, 0x4E))
+            };
+            pill.Template = CreateRoundedButtonTemplate(
+                new CornerRadius(7),
+                new SolidColorBrush(Color.FromRgb(0xFA, 0xF9, 0xF7)),
+                new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6)));
+            pill.Click += delegate { SelectTab(idx); };
+            _navButtons.Add(pill);
+            navBar.Children.Add(pill);
+
+            content.Visibility = Visibility.Collapsed;
+            _tabPanels.Add(content);
+            hostGrid.Children.Add(content);
+        }
+
         private void BuildUi()
         {
             Grid root = new Grid();
-            root.Margin = new Thickness(18);
+            root.Margin = new Thickness(20, 18, 20, 18);
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // Header with dual status badges
+            // Header with clean status badges
             Grid header = new Grid { Margin = new Thickness(0, 0, 0, 14) };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -2258,7 +2367,7 @@ namespace RecallEdge
                 Height = 36,
                 CornerRadius = new CornerRadius(9),
                 Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17)),
-                Margin = new Thickness(0, 0, 10, 0)
+                Margin = new Thickness(0, 0, 11, 0)
             };
             if (Icon != null)
             {
@@ -2282,22 +2391,23 @@ namespace RecallEdge
 #if EMBEDDED_HUB
             titleStack.Children.Add(new TextBlock
             {
-                Text = "Recall Desktop · 留痕桌面一体版",
-                FontSize = 16,
+                Text = "Recall Desktop · 留痕",
+                FontSize = 17,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17))
             });
             titleStack.Children.Add(new TextBlock
             {
-                Text = "内嵌本地 Hub 服务与 Web 界面 · V2EX 多方式授权 · SOCKS5h 代理 · 托盘常驻",
+                Text = "个人记忆引擎桌面一体版（内嵌 Hub 服务 + V2EX 边缘采集）",
                 FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x78, 0x71, 0x6C))
+                Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x82, 0x79)),
+                Margin = new Thickness(0, 1, 0, 0)
             });
 #else
             titleStack.Children.Add(new TextBlock
             {
                 Text = "Recall Edge · 留痕边缘助手",
-                FontSize = 16,
+                FontSize = 17,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17))
             });
@@ -2305,7 +2415,8 @@ namespace RecallEdge
             {
                 Text = "独立 Hub 连接与 V2EX 授权管理 · 支持密码/2FA/剪贴板导入与 SOCKS5h 代理",
                 FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x78, 0x71, 0x6C))
+                Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x82, 0x79)),
+                Margin = new Thickness(0, 1, 0, 0)
             });
 #endif
             brandPanel.Children.Add(mark);
@@ -2315,34 +2426,26 @@ namespace RecallEdge
 
             StackPanel badgesPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 #if EMBEDDED_HUB
-            Border localHubBadge = CreateStatusBadge("本地 Hub 未启动", out _localHubDot, out _localHubBadgeText);
-            localHubBadge.Margin = new Thickness(0, 0, 8, 0);
-            localHubBadge.MouseLeftButtonUp += delegate { _tabs.SelectedIndex = 0; };
+            Border localHubBadge = CreateStatusBadge("Hub 未启动", out _localHubDot, out _localHubBadgeText);
+            localHubBadge.Margin = new Thickness(0, 0, 7, 0);
+            localHubBadge.MouseLeftButtonUp += delegate { SelectTab(0); };
             badgesPanel.Children.Add(localHubBadge);
 
             Border hubBadge = CreateStatusBadge("Edge 未连接", out _hubDot, out _hubBadgeText);
-            hubBadge.Margin = new Thickness(0, 0, 8, 0);
-            hubBadge.MouseLeftButtonUp += delegate { _tabs.SelectedIndex = 1; };
+            hubBadge.Margin = new Thickness(0, 0, 7, 0);
+            hubBadge.MouseLeftButtonUp += delegate { SelectTab(0); };
+            badgesPanel.Children.Add(hubBadge);
 
             Border v2exBadge = CreateStatusBadge("V2EX 未检测", out _v2exDot, out _v2exBadgeText);
-            v2exBadge.Margin = new Thickness(0, 0, 8, 0);
-            v2exBadge.MouseLeftButtonUp += delegate { _tabs.SelectedIndex = 2; };
-
-            badgesPanel.Children.Add(hubBadge);
+            v2exBadge.MouseLeftButtonUp += delegate { SelectTab(1); };
             badgesPanel.Children.Add(v2exBadge);
-
-            Button btnOpenWebHeader = CreateAccentButton("打开 Web 界面");
-            btnOpenWebHeader.Padding = new Thickness(11, 4, 11, 4);
-            btnOpenWebHeader.FontSize = 11.5;
-            btnOpenWebHeader.Click += delegate { OpenLocalWebUi(); };
-            badgesPanel.Children.Add(btnOpenWebHeader);
 #else
             Border hubBadge = CreateStatusBadge("Hub 未连接", out _hubDot, out _hubBadgeText);
-            hubBadge.Margin = new Thickness(0, 0, 8, 0);
-            hubBadge.MouseLeftButtonUp += delegate { _tabs.SelectedIndex = 0; };
+            hubBadge.Margin = new Thickness(0, 0, 7, 0);
+            hubBadge.MouseLeftButtonUp += delegate { SelectTab(0); };
 
             Border v2exBadge = CreateStatusBadge("V2EX 未检测", out _v2exDot, out _v2exBadgeText);
-            v2exBadge.MouseLeftButtonUp += delegate { _tabs.SelectedIndex = 1; };
+            v2exBadge.MouseLeftButtonUp += delegate { SelectTab(1); };
 
             badgesPanel.Children.Add(hubBadge);
             badgesPanel.Children.Add(v2exBadge);
@@ -2353,21 +2456,45 @@ namespace RecallEdge
             Grid.SetRow(header, 0);
             root.Children.Add(header);
 
-            _tabs = new TabControl
+            // Warm Editorial Pill Switcher Bar
+            Border navCard = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0xEF, 0xEC, 0xE6)),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(4),
+                Margin = new Thickness(0, 0, 0, 12),
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            StackPanel navBar = new StackPanel { Orientation = Orientation.Horizontal };
+            navCard.Child = navBar;
+            Grid.SetRow(navCard, 1);
+            root.Children.Add(navCard);
+
+            // Content Surface Card
+            Border contentCard = new Border
             {
                 Background = Brushes.White,
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE7, 0xE5, 0xE4)),
-                BorderThickness = new Thickness(1)
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(14),
+                ClipToBounds = true
             };
+            Grid panelHost = new Grid();
+            contentCard.Child = panelHost;
+            Grid.SetRow(contentCard, 2);
+            root.Children.Add(contentCard);
+
+            _navButtons.Clear();
+            _tabPanels.Clear();
 #if EMBEDDED_HUB
-            _tabs.Items.Add(BuildEmbeddedHubTab());
+            AddNavTab(navBar, panelHost, "服务总览", BuildEmbeddedHubPanel());
+#else
+            AddNavTab(navBar, panelHost, "Hub 连接", BuildHubPanel());
 #endif
-            _tabs.Items.Add(BuildHubTab());
-            _tabs.Items.Add(BuildV2exAuthTab());
-            _tabs.Items.Add(BuildProxyTab());
-            _tabs.Items.Add(BuildLogTab());
-            Grid.SetRow(_tabs, 1);
-            root.Children.Add(_tabs);
+            AddNavTab(navBar, panelHost, "V2EX 授权", BuildV2exAuthPanel());
+            AddNavTab(navBar, panelHost, "网络代理", BuildProxyPanel());
+            AddNavTab(navBar, panelHost, "运行日志", BuildLogPanel());
+            SelectTab(0);
 
             // Bottom action bar
             Grid bar = new Grid { Margin = new Thickness(0, 14, 0, 0) };
@@ -2375,6 +2502,15 @@ namespace RecallEdge
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             StackPanel leftBtns = new StackPanel { Orientation = Orientation.Horizontal };
+#if EMBEDDED_HUB
+            Button btnBottomOpen = CreateButton("打开 Recall 主界面", true);
+            btnBottomOpen.Click += delegate { OpenLocalWebUi(); };
+            Button btnBottomApp = CreateButton("独立窗口打开", false);
+            btnBottomApp.Margin = new Thickness(8, 0, 0, 0);
+            btnBottomApp.Click += delegate { OpenLocalWebUiAppMode(); };
+            leftBtns.Children.Add(btnBottomOpen);
+            leftBtns.Children.Add(btnBottomApp);
+#else
             _btnConnect = CreateButton("保存并连接 Hub", true);
             _btnConnect.Click += delegate
             {
@@ -2386,6 +2522,7 @@ namespace RecallEdge
             _btnDisconnect.Click += delegate { DisconnectHub(); };
             leftBtns.Children.Add(_btnConnect);
             leftBtns.Children.Add(_btnDisconnect);
+#endif
             Grid.SetColumn(leftBtns, 0);
             bar.Children.Add(leftBtns);
 
@@ -2396,7 +2533,7 @@ namespace RecallEdge
                 SaveUiToConfig();
                 FireAndForget(Task.Run(delegate { return RunDirectSyncAsync(false); }));
             };
-            _btnSyncFull = CreateButton("全量重新同步（修复时间）", false);
+            _btnSyncFull = CreateButton("全量重新同步", false);
             _btnSyncFull.Margin = new Thickness(8, 0, 0, 0);
             _btnSyncFull.Click += delegate
             {
@@ -2408,7 +2545,7 @@ namespace RecallEdge
             Grid.SetColumn(rightBtns, 1);
             bar.Children.Add(rightBtns);
 
-            Grid.SetRow(bar, 2);
+            Grid.SetRow(bar, 3);
             root.Children.Add(bar);
 
             Content = root;
@@ -2418,10 +2555,10 @@ namespace RecallEdge
         {
             Border b = new Border
             {
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = new CornerRadius(7),
                 Padding = new Thickness(10, 4, 10, 4),
-                Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF4)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE7, 0xE5, 0xE4)),
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6)),
                 BorderThickness = new Thickness(1),
                 Cursor = Cursors.Hand,
                 VerticalAlignment = VerticalAlignment.Center
@@ -2448,9 +2585,8 @@ namespace RecallEdge
             return b;
         }
 
-        private TabItem BuildHubTab()
+        private UIElement BuildHubPanel()
         {
-            TabItem tab = new TabItem { Header = "  Hub 连接  ", Padding = new Thickness(10, 5, 10, 5) };
             ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             StackPanel panel = new StackPanel { Margin = new Thickness(20) };
 
@@ -2532,15 +2668,22 @@ namespace RecallEdge
             panel.Children.Add(_chkTrayClose);
 
             sv.Content = panel;
-            tab.Content = sv;
-            return tab;
+            return sv;
         }
 
-        private TabItem BuildV2exAuthTab()
+        private UIElement BuildV2exAuthPanel()
         {
-            TabItem tab = new TabItem { Header = "  V2EX 授权  ", Padding = new Thickness(10, 5, 10, 5) };
             ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             StackPanel panel = new StackPanel { Margin = new Thickness(20) };
+#if EMBEDDED_HUB
+            panel.Children.Add(new TextBlock
+            {
+                Text = "授权后采集的收藏、回复与发送谢意将直接写入本地 Hub 记忆库。",
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x82, 0x79)),
+                Margin = new Thickness(0, 0, 0, 10)
+            });
+#endif
 
             // Status check card
             Border statusCard = new Border
@@ -2779,8 +2922,7 @@ namespace RecallEdge
             panel.Children.Add(syncOpts);
 
             sv.Content = panel;
-            tab.Content = sv;
-            return tab;
+            return sv;
         }
 
         private void SwitchAuthPanel(int idx)
@@ -2796,9 +2938,9 @@ namespace RecallEdge
             return new Border
             {
                 Background = Brushes.White,
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE7, 0xE5, 0xE4)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6)),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(16)
             };
         }
@@ -2825,9 +2967,8 @@ namespace RecallEdge
             return b;
         }
 
-        private TabItem BuildProxyTab()
+        private UIElement BuildProxyPanel()
         {
-            TabItem tab = new TabItem { Header = "  网络代理  ", Padding = new Thickness(10, 5, 10, 5) };
             ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             StackPanel panel = new StackPanel { Margin = new Thickness(20) };
 
@@ -2905,34 +3046,40 @@ namespace RecallEdge
             panel.Children.Add(_proxyTestResult);
 
             sv.Content = panel;
-            tab.Content = sv;
-            return tab;
+            return sv;
         }
 
-        private TabItem BuildLogTab()
+        private UIElement BuildLogPanel()
         {
-            TabItem tab = new TabItem { Header = "  实时日志与排查  ", Padding = new Thickness(10, 5, 10, 5) };
-            Grid grid = new Grid { Margin = new Thickness(14) };
+            Grid grid = new Grid { Margin = new Thickness(18) };
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
+            Border termBorder = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x17, 0x18, 0x1C)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x28, 0x2B, 0x34)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(4)
+            };
             _logBox = new RichTextBox
             {
                 IsReadOnly = true,
-                Background = new SolidColorBrush(Color.FromRgb(0x18, 0x18, 0x1B)),
+                Background = Brushes.Transparent,
                 Foreground = new SolidColorBrush(Color.FromRgb(0xE4, 0xE4, 0xE7)),
                 FontFamily = new FontFamily("Consolas, Cascadia Mono, Courier New"),
                 FontSize = 12,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0x27, 0x27, 0x2A)),
-                BorderThickness = new Thickness(1),
+                BorderThickness = new Thickness(0),
                 Padding = new Thickness(8),
                 Document = new FlowDocument()
             };
-            Grid.SetRow(_logBox, 0);
-            grid.Children.Add(_logBox);
+            termBorder.Child = _logBox;
+            Grid.SetRow(termBorder, 0);
+            grid.Children.Add(termBorder);
 
-            StackPanel tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            StackPanel tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
             Button btnCopy = CreateButton("复制日志", false);
             btnCopy.Click += delegate
             {
@@ -2957,8 +3104,7 @@ namespace RecallEdge
             Grid.SetRow(tools, 1);
             grid.Children.Add(tools);
 
-            tab.Content = grid;
-            return tab;
+            return grid;
         }
 
         private static TextBlock CreateSectionTitle(string text, double topMargin = 0)
@@ -3008,6 +3154,37 @@ namespace RecallEdge
             g.Children.Add(fe);
         }
 
+        private static ControlTemplate CreateRoundedButtonTemplate(CornerRadius radius, Brush hoverBg, Brush hoverBorder)
+        {
+            ControlTemplate tpl = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border));
+            bd.Name = "Bd";
+            bd.SetValue(Border.CornerRadiusProperty, radius);
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+            bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+
+            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            cp.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
+            bd.AppendChild(cp);
+
+            tpl.VisualTree = bd;
+
+            Trigger hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, hoverBg, "Bd"));
+            hover.Setters.Add(new Setter(Border.BorderBrushProperty, hoverBorder, "Bd"));
+            tpl.Triggers.Add(hover);
+
+            Trigger disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.52));
+            tpl.Triggers.Add(disabled);
+
+            return tpl;
+        }
+
         private static Button CreateButton(string text, bool primary)
         {
             Button b = new Button
@@ -3021,21 +3198,30 @@ namespace RecallEdge
             };
             if (primary)
             {
-                b.Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17));
+                SolidColorBrush bg = new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17));
+                SolidColorBrush hoverBg = new SolidColorBrush(Color.FromRgb(0x29, 0x25, 0x24));
+                b.Background = bg;
                 b.Foreground = Brushes.White;
-                b.BorderBrush = new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17));
+                b.BorderBrush = bg;
+                b.Template = CreateRoundedButtonTemplate(new CornerRadius(8), hoverBg, hoverBg);
             }
             else
             {
+                SolidColorBrush border = new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6));
+                SolidColorBrush hoverBg = new SolidColorBrush(Color.FromRgb(0xF5, 0xF3, 0xEF));
+                SolidColorBrush hoverBorder = new SolidColorBrush(Color.FromRgb(0xD0, 0xC8, 0xBC));
                 b.Background = Brushes.White;
                 b.Foreground = new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17));
-                b.BorderBrush = new SolidColorBrush(Color.FromRgb(0xD6, 0xD3, 0xD1));
+                b.BorderBrush = border;
+                b.Template = CreateRoundedButtonTemplate(new CornerRadius(8), hoverBg, hoverBorder);
             }
             return b;
         }
 
         private static Button CreateAccentButton(string text)
         {
+            SolidColorBrush bg = new SolidColorBrush(Color.FromRgb(0x0F, 0x76, 0x6E));
+            SolidColorBrush hoverBg = new SolidColorBrush(Color.FromRgb(0x0D, 0x94, 0x88));
             return new Button
             {
                 Content = text,
@@ -3043,10 +3229,11 @@ namespace RecallEdge
                 FontSize = 12.5,
                 FontWeight = FontWeights.Medium,
                 Cursor = Cursors.Hand,
-                Background = new SolidColorBrush(Color.FromRgb(0x0F, 0x76, 0x6E)),
+                Background = bg,
                 Foreground = Brushes.White,
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0x0F, 0x76, 0x6E)),
-                BorderThickness = new Thickness(1)
+                BorderBrush = bg,
+                BorderThickness = new Thickness(1),
+                Template = CreateRoundedButtonTemplate(new CornerRadius(8), hoverBg, hoverBg)
             };
         }
 
@@ -3174,7 +3361,8 @@ namespace RecallEdge
 
             System.Windows.Forms.ContextMenuStrip menu = new System.Windows.Forms.ContextMenuStrip();
 #if EMBEDDED_HUB
-            menu.Items.Add("打开 Recall Web 界面", null, delegate { OpenLocalWebUi(); });
+            menu.Items.Add("打开 Recall（独立窗口模式）", null, delegate { OpenLocalWebUiAppMode(); });
+            menu.Items.Add("打开 Recall（默认浏览器）", null, delegate { OpenLocalWebUi(); });
             menu.Items.Add("打开桌面控制台", null, delegate { RestoreWindow(); });
             menu.Items.Add("重启本地 Hub", null, delegate
             {
@@ -3276,6 +3464,38 @@ namespace RecallEdge
             }
         }
 
+        private void OpenLocalWebUiAppMode()
+        {
+            int port = (_hubManager != null && _hubManager.ActivePort > 0) ? _hubManager.ActivePort : _config.HubPort;
+            string url = string.Format("http://127.0.0.1:{0}", port);
+            string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string[] browsers = new string[]
+            {
+                Path.Combine(pf86, "Microsoft", "Edge", "Application", "msedge.exe"),
+                Path.Combine(pf, "Microsoft", "Edge", "Application", "msedge.exe"),
+                Path.Combine(pf, "Google", "Chrome", "Application", "chrome.exe"),
+                Path.Combine(pf86, "Google", "Chrome", "Application", "chrome.exe")
+            };
+            for (int i = 0; i < browsers.Length; i++)
+            {
+                if (File.Exists(browsers[i]))
+                {
+                    try
+                    {
+                        ProcessStartInfo psi = new ProcessStartInfo();
+                        psi.FileName = browsers[i];
+                        psi.Arguments = "--app=" + url;
+                        psi.UseShellExecute = true;
+                        Process.Start(psi);
+                        return;
+                    }
+                    catch { }
+                }
+            }
+            OpenLocalWebUi();
+        }
+
         private async Task StartEmbeddedHubAndConnectAsync()
         {
             string token = await _hubManager.StartAsync(_config.Clone());
@@ -3334,27 +3554,31 @@ namespace RecallEdge
 
                 if (st == "starting")
                 {
-                    badgeText = "本地 Hub 启动中";
+                    badgeText = "Hub 启动中";
                     stateLabel = "启动中...";
                     dotColor = Color.FromRgb(0xD9, 0x77, 0x06);
                 }
                 else if (st == "running")
                 {
-                    badgeText = string.Format("本地 Hub 运行中 :{0}", _hubManager.ActivePort);
+                    badgeText = string.Format("Hub :{0}", _hubManager.ActivePort);
                     stateLabel = "运行中（托管子进程）";
                     dotColor = Color.FromRgb(0x05, 0x96, 0x69);
                 }
                 else if (st == "external")
                 {
-                    badgeText = string.Format("本地 Hub 外部复用 :{0}", _hubManager.ActivePort);
+                    badgeText = string.Format("Hub 复用 :{0}", _hubManager.ActivePort);
                     stateLabel = "外部实例（自动复用）";
                     dotColor = Color.FromRgb(0x02, 0x84, 0xC7);
                 }
                 else if (st == "error")
                 {
-                    badgeText = "本地 Hub 异常";
+                    badgeText = "Hub 异常";
                     stateLabel = "启动失败";
                     dotColor = Color.FromRgb(0xE1, 0x1D, 0x48);
+                }
+                else
+                {
+                    badgeText = "Hub 未启动";
                 }
 
                 if (_localHubBadgeText != null) _localHubBadgeText.Text = badgeText;
@@ -3375,86 +3599,258 @@ namespace RecallEdge
             }));
         }
 
-        private TabItem BuildEmbeddedHubTab()
+        private UIElement BuildEmbeddedHubPanel()
         {
-            TabItem tab = new TabItem { Header = "  本地 Hub 服务  ", Padding = new Thickness(10, 5, 10, 5) };
             ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             StackPanel panel = new StackPanel { Margin = new Thickness(20) };
 
-            panel.Children.Add(CreateSectionTitle("内嵌 Recall Hub 运行状态"));
-            Border card = new Border
+            // Top Hero Card
+            Border hero = new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(0xFA, 0xF9, 0xF7)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE7, 0xE5, 0xE4)),
+                Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF5, 0xF2)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6)),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(16, 12, 16, 12),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(18, 14, 18, 14),
                 Margin = new Thickness(0, 0, 0, 14)
             };
+            Grid heroGrid = new Grid();
+            heroGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            heroGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            TextBlock heroDesc = new TextBlock
+            {
+                Text = "本地记忆库、Web 界面与边缘采集器已一体化运行，日常使用直接在界面中浏览与追忆，本控制台可最小化至托盘常驻。",
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x57, 0x53, 0x4E)),
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 16, 0)
+            };
+            Grid.SetColumn(heroDesc, 0);
+            heroGrid.Children.Add(heroDesc);
+
+            StackPanel heroBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            Button btnHeroWeb = CreateButton("打开 Recall 主界面", true);
+            btnHeroWeb.Click += delegate { OpenLocalWebUi(); };
+            Button btnHeroApp = CreateButton("独立窗口模式 (App)", false);
+            btnHeroApp.Margin = new Thickness(8, 0, 0, 0);
+            btnHeroApp.Click += delegate { OpenLocalWebUiAppMode(); };
+            heroBtns.Children.Add(btnHeroWeb);
+            heroBtns.Children.Add(btnHeroApp);
+            Grid.SetColumn(heroBtns, 1);
+            heroGrid.Children.Add(heroBtns);
+            hero.Child = heroGrid;
+            panel.Children.Add(hero);
+
+            // Two-column Status & Controls Grid
+            Grid twoCol = CreateTwoColGrid();
+            twoCol.Margin = new Thickness(0, 0, 0, 14);
+
+            // Left Card: Embedded Hub Service
+            Border leftCard = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(16, 14, 16, 14),
+                Margin = new Thickness(0, 0, 7, 0)
+            };
+            StackPanel leftStack = new StackPanel();
+            leftStack.Children.Add(CreateSectionTitle("内嵌 Hub 服务"));
             Grid infoGrid = new Grid();
-            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(95) });
+            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
             infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             for (int r = 0; r < 5; r++) infoGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            _embeddedStateText = AddInfoRow(infoGrid, 0, "服务状态", "已停止");
-            _embeddedPidText = AddInfoRow(infoGrid, 1, "托管 PID", "—");
-            _embeddedUrlText = AddInfoRow(infoGrid, 2, "Web 地址", "http://127.0.0.1:3456");
+            _embeddedStateText = AddInfoRow(infoGrid, 0, "状态", "已停止");
+            _embeddedUrlText = AddInfoRow(infoGrid, 1, "访问地址", "http://127.0.0.1:3456");
+            _embeddedPidText = AddInfoRow(infoGrid, 2, "托管 PID", "—");
             _embeddedDataDirText = AddInfoRow(infoGrid, 3, "数据目录", EmbeddedHubManager.ResolveDataDir(_config));
             _embeddedRuntimeText = AddInfoRow(infoGrid, 4, "运行时", "待启动探测");
+            leftStack.Children.Add(infoGrid);
 
-            StackPanel cardStack = new StackPanel();
-            cardStack.Children.Add(infoGrid);
             _embeddedErrorText = new TextBlock
             {
                 Text = "",
                 FontSize = 11.5,
                 Foreground = new SolidColorBrush(Color.FromRgb(0xE1, 0x1D, 0x48)),
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 8, 0, 0),
+                Margin = new Thickness(0, 6, 0, 0),
                 Visibility = Visibility.Collapsed
             };
-            cardStack.Children.Add(_embeddedErrorText);
-            card.Child = cardStack;
-            panel.Children.Add(card);
+            leftStack.Children.Add(_embeddedErrorText);
 
-            StackPanel btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 18) };
-            Button btnOpen = CreateAccentButton("打开 Recall Web 界面");
-            btnOpen.Click += delegate { OpenLocalWebUi(); };
-            _btnLocalHubStart = CreateButton("启动 Hub", false);
-            _btnLocalHubStart.Margin = new Thickness(8, 0, 0, 0);
+            StackPanel hubBtns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+            _btnLocalHubStart = CreateButton("启动", false);
+            _btnLocalHubStart.Padding = new Thickness(11, 5, 11, 5);
+            _btnLocalHubStart.FontSize = 12;
             _btnLocalHubStart.Click += delegate
             {
                 SaveUiToConfig();
                 FireAndForget(StartEmbeddedHubAndConnectAsync());
             };
-            _btnLocalHubRestart = CreateButton("重启 Hub", false);
-            _btnLocalHubRestart.Margin = new Thickness(8, 0, 0, 0);
+            _btnLocalHubRestart = CreateButton("重启", false);
+            _btnLocalHubRestart.Padding = new Thickness(11, 5, 11, 5);
+            _btnLocalHubRestart.FontSize = 12;
+            _btnLocalHubRestart.Margin = new Thickness(6, 0, 0, 0);
             _btnLocalHubRestart.Click += delegate
             {
                 SaveUiToConfig();
                 FireAndForget(RestartEmbeddedHubAndConnectAsync());
             };
-            _btnLocalHubStop = CreateButton("停止 Hub", false);
-            _btnLocalHubStop.Margin = new Thickness(8, 0, 0, 0);
+            _btnLocalHubStop = CreateButton("停止", false);
+            _btnLocalHubStop.Padding = new Thickness(11, 5, 11, 5);
+            _btnLocalHubStop.FontSize = 12;
+            _btnLocalHubStop.Margin = new Thickness(6, 0, 0, 0);
             _btnLocalHubStop.Click += delegate { _hubManager.Stop(); };
-            Button btnOpenData = CreateButton("打开数据目录", false);
-            btnOpenData.Margin = new Thickness(8, 0, 0, 0);
+            Button btnOpenData = CreateButton("数据目录", false);
+            btnOpenData.Padding = new Thickness(11, 5, 11, 5);
+            btnOpenData.FontSize = 12;
+            btnOpenData.Margin = new Thickness(6, 0, 0, 0);
             btnOpenData.Click += delegate
             {
                 string dir = EmbeddedHubManager.ResolveDataDir(_config);
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
                 Process.Start("explorer.exe", dir);
             };
-            btnRow.Children.Add(btnOpen);
-            btnRow.Children.Add(_btnLocalHubStart);
-            btnRow.Children.Add(_btnLocalHubRestart);
-            btnRow.Children.Add(_btnLocalHubStop);
-            btnRow.Children.Add(btnOpenData);
-            panel.Children.Add(btnRow);
+            hubBtns.Children.Add(_btnLocalHubStart);
+            hubBtns.Children.Add(_btnLocalHubRestart);
+            hubBtns.Children.Add(_btnLocalHubStop);
+            hubBtns.Children.Add(btnOpenData);
+            leftStack.Children.Add(hubBtns);
+            leftCard.Child = leftStack;
+            Grid.SetColumn(leftCard, 0);
+            twoCol.Children.Add(leftCard);
 
-            panel.Children.Add(CreateSectionTitle("本地 Hub 启动参数"));
+            // Right Card: Built-in Edge Collector & Desktop Settings
+            Border rightCard = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(16, 14, 16, 14),
+                Margin = new Thickness(7, 0, 0, 0)
+            };
+            StackPanel rightStack = new StackPanel();
+            rightStack.Children.Add(CreateSectionTitle("内置边缘采集器 & 桌面设置"));
+
+            Border pairBadge = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0xEC, 0xFD, 0xF5)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xA7, 0xF3, 0xD0)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            pairBadge.Child = new TextBlock
+            {
+                Text = "✓ 已自动配对本机 Hub，无需手动填写 Token",
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x06, 0x5F, 0x46))
+            };
+            rightStack.Children.Add(pairBadge);
+
+            _nodeNameBox = new TextBox { Padding = new Thickness(7, 5, 7, 5) };
+            rightStack.Children.Add(CreateField("节点名称", _nodeNameBox));
+
+            _chkAutostart = new CheckBox { Content = "开机自动启动", Margin = new Thickness(0, 2, 0, 5) };
+            _chkTrayClose = new CheckBox { Content = "关闭窗口时最小化到系统托盘", Margin = new Thickness(0, 0, 0, 8) };
+            rightStack.Children.Add(_chkAutostart);
+            rightStack.Children.Add(_chkTrayClose);
+
+            // Collapsed Advanced Expander keeping internal controls instantiated & accessible
+            Expander advExp = new Expander
+            {
+                Header = "高级：内部通信凭证与手动诊断",
+                IsExpanded = false,
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x57, 0x53, 0x4E)),
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            StackPanel advStack = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            _hubUrlBox = new TextBox { Padding = new Thickness(7, 5, 7, 5) };
+            advStack.Children.Add(CreateField("内部 Hub 地址", _hubUrlBox));
+
+            Grid tokRow = new Grid();
+            tokRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            tokRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _tokenPassBox = new PasswordBox { Padding = new Thickness(7, 5, 7, 5) };
+            _tokenTextBox = new TextBox { Padding = new Thickness(7, 5, 7, 5), Visibility = Visibility.Collapsed };
+            Grid.SetColumn(_tokenPassBox, 0);
+            Grid.SetColumn(_tokenTextBox, 0);
+            tokRow.Children.Add(_tokenPassBox);
+            tokRow.Children.Add(_tokenTextBox);
+            _btnToggleToken = CreateButton("显示", false);
+            _btnToggleToken.Padding = new Thickness(10, 4, 10, 4);
+            _btnToggleToken.FontSize = 11.5;
+            _btnToggleToken.Margin = new Thickness(6, 0, 0, 0);
+            _btnToggleToken.Click += delegate
+            {
+                _showingToken = !_showingToken;
+                if (_showingToken)
+                {
+                    _tokenTextBox.Text = _tokenPassBox.Password;
+                    _tokenPassBox.Visibility = Visibility.Collapsed;
+                    _tokenTextBox.Visibility = Visibility.Visible;
+                    _btnToggleToken.Content = "隐藏";
+                }
+                else
+                {
+                    _tokenPassBox.Password = _tokenTextBox.Text;
+                    _tokenTextBox.Visibility = Visibility.Collapsed;
+                    _tokenPassBox.Visibility = Visibility.Visible;
+                    _btnToggleToken.Content = "显示";
+                }
+            };
+            Grid.SetColumn(_btnToggleToken, 1);
+            tokRow.Children.Add(_btnToggleToken);
+            advStack.Children.Add(CreateFieldElement("内部 Edge Token", tokRow));
+
+            _btnTestHub = CreateButton("手动检测通信", false);
+            _btnTestHub.Padding = new Thickness(11, 4, 11, 4);
+            _btnTestHub.FontSize = 11.5;
+            _btnTestHub.HorizontalAlignment = HorizontalAlignment.Left;
+            _btnTestHub.Click += delegate
+            {
+                SaveUiToConfig();
+                FireAndForget(Task.Run(delegate { return TestHubConnectionAsync(); }));
+            };
+            advStack.Children.Add(_btnTestHub);
+
+            _hubTestResult = new TextBlock
+            {
+                Text = "",
+                FontSize = 11,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x57, 0x53, 0x4E)),
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+            advStack.Children.Add(_hubTestResult);
+            advExp.Content = advStack;
+            rightStack.Children.Add(advExp);
+
+            rightCard.Child = rightStack;
+            Grid.SetColumn(rightCard, 1);
+            twoCol.Children.Add(rightCard);
+            panel.Children.Add(twoCol);
+
+            // Bottom Card: Service Parameters
+            Border paramCard = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE4, 0xDF, 0xD6)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(16, 14, 16, 14)
+            };
+            StackPanel paramStack = new StackPanel();
+            paramStack.Children.Add(CreateSectionTitle("服务参数"));
+
             Grid cfgGrid = new Grid();
-            cfgGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+            cfgGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
             cfgGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             _hubPortBox = new TextBox { Padding = new Thickness(7, 5, 7, 5) };
             _hubDataDirBox = new TextBox { Padding = new Thickness(7, 5, 7, 5) };
@@ -3465,27 +3861,30 @@ namespace RecallEdge
             Grid.SetColumn(fData, 1);
             cfgGrid.Children.Add(fPort);
             cfgGrid.Children.Add(fData);
-            panel.Children.Add(cfgGrid);
+            paramStack.Children.Add(cfgGrid);
 
-            _chkHubAllowLan = new CheckBox { Content = "允许局域网其他设备访问（监听 0.0.0.0）", Margin = new Thickness(0, 8, 0, 5) };
-            _chkHubAutoStart = new CheckBox { Content = "启动软件时自动启动本地 Hub", Margin = new Thickness(0, 2, 0, 5) };
-            _chkHubOpenBrowser = new CheckBox { Content = "Hub 就绪后自动在浏览器打开 Web 界面", Margin = new Thickness(0, 2, 0, 10) };
-            panel.Children.Add(_chkHubAllowLan);
-            panel.Children.Add(_chkHubAutoStart);
-            panel.Children.Add(_chkHubOpenBrowser);
+            StackPanel chkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 10) };
+            _chkHubAllowLan = new CheckBox { Content = "允许局域网访问 (0.0.0.0)", Margin = new Thickness(0, 0, 18, 0) };
+            _chkHubAutoStart = new CheckBox { Content = "随软件自动启动本地 Hub", Margin = new Thickness(0, 0, 18, 0) };
+            _chkHubOpenBrowser = new CheckBox { Content = "就绪后自动打开浏览器" };
+            chkRow.Children.Add(_chkHubAllowLan);
+            chkRow.Children.Add(_chkHubAutoStart);
+            chkRow.Children.Add(_chkHubOpenBrowser);
+            paramStack.Children.Add(chkRow);
 
-            Button btnSaveHubCfg = CreateButton("保存 Hub 配置（重启生效）", true);
+            Button btnSaveHubCfg = CreateButton("保存参数（重启 Hub 生效）", true);
             btnSaveHubCfg.HorizontalAlignment = HorizontalAlignment.Left;
             btnSaveHubCfg.Click += delegate
             {
                 SaveUiToConfig();
-                AppendLog("INFO", "已保存本地 Hub 配置，点击「重启 Hub」使端口/监听/数据目录生效。");
+                AppendLog("INFO", "已保存本地 Hub 参数，点击「重启」使端口/监听/数据目录生效。");
             };
-            panel.Children.Add(btnSaveHubCfg);
+            paramStack.Children.Add(btnSaveHubCfg);
+            paramCard.Child = paramStack;
+            panel.Children.Add(paramCard);
 
             sv.Content = panel;
-            tab.Content = sv;
-            return tab;
+            return sv;
         }
 
         private static TextBlock AddInfoRow(Grid grid, int row, string label, string value)
@@ -3604,7 +4003,11 @@ namespace RecallEdge
         {
             Dispatcher.BeginInvoke(new Action(delegate
             {
+#if EMBEDDED_HUB
+                _hubBadgeText.Text = "Edge " + text;
+#else
                 _hubBadgeText.Text = "Hub " + text;
+#endif
                 _hubDot.Fill = new SolidColorBrush(dotColor);
             }));
         }
