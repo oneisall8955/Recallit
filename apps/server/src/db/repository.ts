@@ -124,6 +124,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   github: {
     token: process.env.GITHUB_TOKEN || '',
     username: '',
+    syncMode: 'cron',
+    syncIntervalMinutes: 360,
     syncCron: '0 4 * * *',
     fetchReadme: true,
     enabled: Boolean(process.env.GITHUB_TOKEN),
@@ -132,6 +134,8 @@ const DEFAULT_SETTINGS: AppSettings = {
     pat: process.env.V2EX_PAT || '',
     cookie: '',
     username: '',
+    syncMode: 'cron',
+    syncIntervalMinutes: 240,
     syncCron: '30 4 * * *',
     fetchFirstPageReplies: true,
     syncThanks: true,
@@ -1256,8 +1260,24 @@ export class RecallRepository {
     };
 
     const ai = parseSection('ai', DEFAULT_SETTINGS.ai);
-    const github = parseSection('github', DEFAULT_SETTINGS.github);
-    const v2ex = parseSection('v2ex', DEFAULT_SETTINGS.v2ex);
+    const githubRaw = parseSection('github', DEFAULT_SETTINGS.github);
+    const github = {
+      ...githubRaw,
+      syncMode: githubRaw.syncMode === 'interval' ? ('interval' as const) : ('cron' as const),
+      syncIntervalMinutes: Math.max(
+        1,
+        Math.min(10080, Math.floor(Number(githubRaw.syncIntervalMinutes) || 360)),
+      ),
+    };
+    const v2exRaw = parseSection('v2ex', DEFAULT_SETTINGS.v2ex);
+    const v2ex = {
+      ...v2exRaw,
+      syncMode: v2exRaw.syncMode === 'interval' ? ('interval' as const) : ('cron' as const),
+      syncIntervalMinutes: Math.max(
+        1,
+        Math.min(10080, Math.floor(Number(v2exRaw.syncIntervalMinutes) || 240)),
+      ),
+    };
     const edge = parseSection('edge', DEFAULT_SETTINGS.edge);
     const proxy = parseSection('proxy', DEFAULT_SETTINGS.proxy);
     const alertsRaw = parseSection<AlertSettings>('alerts', DEFAULT_SETTINGS.alerts);
@@ -1313,6 +1333,8 @@ export class RecallRepository {
       },
       github: {
         username: s.github.username,
+        syncMode: s.github.syncMode,
+        syncIntervalMinutes: s.github.syncIntervalMinutes,
         syncCron: s.github.syncCron,
         fetchReadme: s.github.fetchReadme,
         enabled: s.github.enabled,
@@ -1321,6 +1343,8 @@ export class RecallRepository {
       },
       v2ex: {
         username: s.v2ex.username,
+        syncMode: s.v2ex.syncMode,
+        syncIntervalMinutes: s.v2ex.syncIntervalMinutes,
         syncCron: s.v2ex.syncCron,
         fetchFirstPageReplies: s.v2ex.fetchFirstPageReplies,
         syncThanks: s.v2ex.syncThanks,
@@ -1405,6 +1429,13 @@ export class RecallRepository {
         next.github.token = partial.github.token;
       }
       if (partial.github.username !== undefined) next.github.username = partial.github.username;
+      if (partial.github.syncMode !== undefined) next.github.syncMode = partial.github.syncMode;
+      if (partial.github.syncIntervalMinutes !== undefined) {
+        next.github.syncIntervalMinutes = Math.max(
+          1,
+          Math.min(10080, Math.floor(partial.github.syncIntervalMinutes)),
+        );
+      }
       if (partial.github.syncCron !== undefined) next.github.syncCron = partial.github.syncCron;
       if (partial.github.fetchReadme !== undefined) next.github.fetchReadme = partial.github.fetchReadme;
       if (partial.github.enabled !== undefined) next.github.enabled = partial.github.enabled;
@@ -1419,6 +1450,13 @@ export class RecallRepository {
         next.v2ex.cookie = partial.v2ex.cookie;
       }
       if (partial.v2ex.username !== undefined) next.v2ex.username = partial.v2ex.username;
+      if (partial.v2ex.syncMode !== undefined) next.v2ex.syncMode = partial.v2ex.syncMode;
+      if (partial.v2ex.syncIntervalMinutes !== undefined) {
+        next.v2ex.syncIntervalMinutes = Math.max(
+          1,
+          Math.min(10080, Math.floor(partial.v2ex.syncIntervalMinutes)),
+        );
+      }
       if (partial.v2ex.syncCron !== undefined) next.v2ex.syncCron = partial.v2ex.syncCron;
       if (partial.v2ex.fetchFirstPageReplies !== undefined) {
         next.v2ex.fetchFirstPageReplies = partial.v2ex.fetchFirstPageReplies;

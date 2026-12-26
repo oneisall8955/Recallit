@@ -154,9 +154,14 @@ export interface AiSettings {
   enabled: boolean;
 }
 
+export const SyncScheduleModeSchema = z.enum(['interval', 'cron']);
+export type SyncScheduleMode = z.infer<typeof SyncScheduleModeSchema>;
+
 export interface GitHubSettings {
   token: string;
   username: string;
+  syncMode: SyncScheduleMode;
+  syncIntervalMinutes: number;
   syncCron: string;
   fetchReadme: boolean;
   enabled: boolean;
@@ -166,6 +171,8 @@ export interface V2exSettings {
   pat: string;
   cookie: string;
   username: string;
+  syncMode: SyncScheduleMode;
+  syncIntervalMinutes: number;
   syncCron: string;
   fetchFirstPageReplies: boolean;
   syncThanks: boolean;
@@ -331,6 +338,8 @@ export const PartialAppSettingsSchema = z.object({
     .object({
       token: z.string().trim().max(500).optional(),
       username: z.string().trim().max(100).optional(),
+      syncMode: SyncScheduleModeSchema.optional(),
+      syncIntervalMinutes: z.number().int().min(1).max(10080).optional(),
       syncCron: z.string().trim().max(100).optional(),
       fetchReadme: z.boolean().optional(),
       enabled: z.boolean().optional(),
@@ -341,6 +350,8 @@ export const PartialAppSettingsSchema = z.object({
       pat: z.string().trim().max(500).optional(),
       cookie: z.string().trim().max(8000).optional(),
       username: z.string().trim().max(100).optional(),
+      syncMode: SyncScheduleModeSchema.optional(),
+      syncIntervalMinutes: z.number().int().min(1).max(10080).optional(),
       syncCron: z.string().trim().max(100).optional(),
       fetchFirstPageReplies: z.boolean().optional(),
       syncThanks: z.boolean().optional(),

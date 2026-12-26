@@ -34,6 +34,7 @@ import type {
   ProxyMode,
   ProxyProtocol,
   SyncRunRecord,
+  SyncScheduleMode,
 } from '@recall/shared';
 import { api, type AiTestResponse, type SyncStatusResponse, type V2exTestResponse } from '../lib/api';
 import { formatRelativeTime } from '../lib/meta';
@@ -179,6 +180,8 @@ export function SettingsView({
   // Draft form state (secrets stay empty unless user wants to replace them)
   const [ghToken, setGhToken] = useState('');
   const [ghUsername, setGhUsername] = useState('');
+  const [ghSyncMode, setGhSyncMode] = useState<SyncScheduleMode>('cron');
+  const [ghIntervalMinutes, setGhIntervalMinutes] = useState<number>(360);
   const [ghCron, setGhCron] = useState('');
   const [ghFetchReadme, setGhFetchReadme] = useState(true);
   const [ghEnabled, setGhEnabled] = useState(false);
@@ -186,6 +189,8 @@ export function SettingsView({
   const [v2exUsername, setV2exUsername] = useState('');
   const [v2exPat, setV2exPat] = useState('');
   const [v2exCookie, setV2exCookie] = useState('');
+  const [v2exSyncMode, setV2exSyncMode] = useState<SyncScheduleMode>('cron');
+  const [v2exIntervalMinutes, setV2exIntervalMinutes] = useState<number>(240);
   const [v2exCron, setV2exCron] = useState('');
   const [v2exReplies, setV2exReplies] = useState(true);
   const [v2exThanks, setV2exThanks] = useState(true);
@@ -224,11 +229,15 @@ export function SettingsView({
   const applyPublicSettings = (s: AppSettingsPublic) => {
     setSettings(s);
     setGhUsername(s.github.username);
+    setGhSyncMode(s.github.syncMode === 'interval' ? 'interval' : 'cron');
+    setGhIntervalMinutes(s.github.syncIntervalMinutes || 360);
     setGhCron(s.github.syncCron);
     setGhFetchReadme(s.github.fetchReadme);
     setGhEnabled(s.github.enabled);
 
     setV2exUsername(s.v2ex.username);
+    setV2exSyncMode(s.v2ex.syncMode === 'interval' ? 'interval' : 'cron');
+    setV2exIntervalMinutes(s.v2ex.syncIntervalMinutes || 240);
     setV2exCron(s.v2ex.syncCron);
     setV2exReplies(s.v2ex.fetchFirstPageReplies);
     setV2exThanks(s.v2ex.syncThanks);
@@ -752,16 +761,18 @@ export function SettingsView({
               className="w-full rounded-xl border border-hairline bg-[var(--bg-canvas)] px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-amber-500/60"
             />
           </Field>
-          <Field label="定时表达式 (Cron)">
-            <input
-              type="text"
-              value={ghCron}
-              onChange={(e) => setGhCron(e.target.value)}
-              placeholder="0 */6 * * *"
-              className="w-full rounded-xl border border-hairline bg-[var(--bg-canvas)] px-3 py-2 text-xs font-mono text-ink placeholder:text-ink-muted focus:outline-none focus:border-amber-500/60"
+          <div className="sm:col-span-2">
+            <SyncScheduleField
+              mode={ghSyncMode}
+              onModeChange={setGhSyncMode}
+              intervalMinutes={ghIntervalMinutes}
+              onIntervalMinutesChange={setGhIntervalMinutes}
+              cron={ghCron}
+              onCronChange={setGhCron}
+              accent="amber"
             />
-          </Field>
-          <div className="flex items-end pb-2">
+          </div>
+          <div className="sm:col-span-2 flex items-center">
             <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -795,6 +806,8 @@ export function SettingsView({
                   github: {
                     ...(ghToken.trim() ? { token: ghToken.trim() } : {}),
                     username: ghUsername.trim(),
+                    syncMode: ghSyncMode,
+                    syncIntervalMinutes: Math.max(1, Math.min(10080, Math.floor(ghIntervalMinutes || 360))),
                     syncCron: ghCron.trim(),
                     fetchReadme: ghFetchReadme,
                     enabled: ghEnabled,
@@ -873,7 +886,7 @@ export function SettingsView({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="V2EX 用户名">
+          <Field label="V2EX 用户名" className="sm:col-span-2">
             <input
               type="text"
               value={v2exUsername}
@@ -882,15 +895,17 @@ export function SettingsView({
               className="w-full rounded-xl border border-hairline bg-[var(--bg-canvas)] px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-sky-500/60"
             />
           </Field>
-          <Field label="定时表达式 (Cron)">
-            <input
-              type="text"
-              value={v2exCron}
-              onChange={(e) => setV2exCron(e.target.value)}
-              placeholder="0 */4 * * *"
-              className="w-full rounded-xl border border-hairline bg-[var(--bg-canvas)] px-3 py-2 text-xs font-mono text-ink placeholder:text-ink-muted focus:outline-none focus:border-sky-500/60"
+          <div className="sm:col-span-2">
+            <SyncScheduleField
+              mode={v2exSyncMode}
+              onModeChange={setV2exSyncMode}
+              intervalMinutes={v2exIntervalMinutes}
+              onIntervalMinutesChange={setV2exIntervalMinutes}
+              cron={v2exCron}
+              onCronChange={setV2exCron}
+              accent="sky"
             />
-          </Field>
+          </div>
           <Field label="API v2 Personal Access Token (可选)">
             <input
               type="password"
@@ -1025,6 +1040,8 @@ export function SettingsView({
                     username: v2exUsername.trim(),
                     ...(v2exPat.trim() ? { pat: v2exPat.trim() } : {}),
                     ...(v2exCookie.trim() ? { cookie: v2exCookie.trim() } : {}),
+                    syncMode: v2exSyncMode,
+                    syncIntervalMinutes: Math.max(1, Math.min(10080, Math.floor(v2exIntervalMinutes || 240))),
                     syncCron: v2exCron.trim(),
                     fetchFirstPageReplies: v2exReplies,
                     syncThanks: v2exThanks,
@@ -2004,6 +2021,164 @@ function ActiveSyncBanner({
             )}
             取消排队
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function formatIntervalPreview(minutes: number): string {
+  const m = Math.max(1, Math.min(10080, Math.floor(minutes || 1)));
+  if (m % 1440 === 0) return `每 ${m / 1440} 天增量同步一次`;
+  if (m % 60 === 0) return `每 ${m / 60} 小时增量同步一次`;
+  if (m > 60) {
+    const h = Math.floor(m / 60);
+    const rem = m % 60;
+    return `每 ${h} 小时 ${rem} 分钟增量同步一次`;
+  }
+  return `每 ${m} 分钟增量同步一次`;
+}
+
+const INTERVAL_PRESETS = [
+  { minutes: 15, label: '15 分钟' },
+  { minutes: 30, label: '30 分钟' },
+  { minutes: 60, label: '1 小时' },
+  { minutes: 240, label: '4 小时' },
+  { minutes: 360, label: '6 小时' },
+  { minutes: 1440, label: '24 小时' },
+];
+
+const CRON_PRESETS = [
+  { value: '0 * * * *', label: '每小时' },
+  { value: '0 */4 * * *', label: '每 4 小时' },
+  { value: '0 */6 * * *', label: '每 6 小时' },
+  { value: '0 4 * * *', label: '每天 04:00' },
+];
+
+function SyncScheduleField({
+  mode,
+  onModeChange,
+  intervalMinutes,
+  onIntervalMinutesChange,
+  cron,
+  onCronChange,
+  accent = 'amber',
+}: {
+  mode: SyncScheduleMode;
+  onModeChange: (m: SyncScheduleMode) => void;
+  intervalMinutes: number;
+  onIntervalMinutesChange: (v: number) => void;
+  cron: string;
+  onCronChange: (v: string) => void;
+  accent?: 'amber' | 'sky';
+}) {
+  const focusCls = accent === 'sky' ? 'focus:border-sky-500/60' : 'focus:border-amber-500/60';
+  const activePillCls =
+    accent === 'sky'
+      ? 'bg-sky-500/15 border-sky-500/45 text-sky-800 dark:text-sky-300'
+      : 'bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300';
+
+  return (
+    <div className="rounded-xl border border-hairline bg-[var(--bg-canvas)]/70 p-3 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[11.5px] font-medium text-ink-secondary">定时同步策略</span>
+        <div className="inline-flex rounded-lg border border-hairline bg-[var(--bg-surface)] p-0.5 gap-0.5">
+          <button
+            type="button"
+            onClick={() => onModeChange('interval')}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+              mode === 'interval'
+                ? 'bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900'
+                : 'text-ink-secondary hover:text-ink'
+            }`}
+          >
+            固定间隔（每 X 分钟）
+          </button>
+          <button
+            type="button"
+            onClick={() => onModeChange('cron')}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+              mode === 'cron'
+                ? 'bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900'
+                : 'text-ink-secondary hover:text-ink'
+            }`}
+          >
+            Cron 表达式
+          </button>
+        </div>
+      </div>
+
+      {mode === 'interval' ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+            <span>每</span>
+            <input
+              type="number"
+              min={1}
+              max={10080}
+              value={intervalMinutes}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                if (Number.isNaN(raw)) return;
+                onIntervalMinutesChange(Math.max(1, Math.min(10080, Math.floor(raw))));
+              }}
+              aria-label="同步间隔分钟数"
+              className={`w-24 rounded-lg border border-hairline bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-mono text-ink text-center focus:outline-none ${focusCls}`}
+            />
+            <span>分钟执行一次</span>
+            <span className="ml-auto text-[11px] text-ink-muted font-medium">
+              {formatIntervalPreview(intervalMinutes)}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {INTERVAL_PRESETS.map((p) => {
+              const active = intervalMinutes === p.minutes;
+              return (
+                <button
+                  key={p.minutes}
+                  type="button"
+                  onClick={() => onIntervalMinutesChange(p.minutes)}
+                  className={`px-2 py-0.5 rounded-md text-[11px] border transition-colors cursor-pointer ${
+                    active
+                      ? activePillCls
+                      : 'border-hairline bg-[var(--bg-surface)] text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <input
+            type="text"
+            value={cron}
+            onChange={(e) => onCronChange(e.target.value)}
+            placeholder={accent === 'sky' ? '0 */4 * * *' : '0 */6 * * *'}
+            className={`w-full rounded-lg border border-hairline bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-mono text-ink placeholder:text-ink-muted focus:outline-none ${focusCls}`}
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {CRON_PRESETS.map((p) => {
+              const active = cron.trim() === p.value;
+              return (
+                <button
+                  key={p.value}
+                  type="button"
+                  onClick={() => onCronChange(p.value)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border transition-colors cursor-pointer ${
+                    active
+                      ? activePillCls
+                      : 'border-hairline bg-[var(--bg-surface)] text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  <span>{p.label}</span>
+                  <code className="font-mono text-[10px] opacity-70">{p.value}</code>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

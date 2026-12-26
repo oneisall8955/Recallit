@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Recall · 留痕 — 自托管个人零碎记忆与痕迹引擎。统一沉淀 GitHub Stars、V2EX 互动、Markdown 随手记与 Agent 对话，内置 2D/3D 热力图、混合快搜、AI 追忆与 Prometheus 告警监控。" />
+    <meta name="theme-color" content="#f7f5f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d0e11" media="(prefers-color-scheme: dark)" />
+    <title>Recall · 留痕 — 个人记忆与痕迹引擎官网</title>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('recall-site-theme');
+          var dark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="antialiased selection:bg-amber-200/70 selection:text-stone-900 dark:selection:bg-amber-500/30 dark:selection:text-amber-100">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
