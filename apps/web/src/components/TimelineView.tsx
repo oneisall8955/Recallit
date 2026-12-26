@@ -33,6 +33,7 @@ import {
   type QuickPresetId,
 } from '../lib/meta';
 import { TimelineDateNavigator } from './TimelineDateNavigator';
+import { ActivityHeatmapCard, type HeatmapPeriod } from './ActivityHeatmapCard';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
 interface TimelineViewProps {
@@ -103,6 +104,9 @@ export function TimelineView({
   const [availableYears, setAvailableYears] = useState<number[]>([new Date().getFullYear()]);
   const [monthBuckets, setMonthBuckets] = useState<TimelineBucketCount[]>([]);
   const [dayBuckets, setDayBuckets] = useState<TimelineBucketCount[]>([]);
+  const [heatmapPeriod, setHeatmapPeriod] = useState<HeatmapPeriod>('rolling');
+  const [heatmapBuckets, setHeatmapBuckets] = useState<TimelineBucketCount[]>([]);
+  const [heatmapLoading, setHeatmapLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -204,9 +208,56 @@ export function TimelineView({
       .catch(() => {});
   }, [selectedYear, selectedMonth, selectedPlatforms, selectedActions, refreshToken]);
 
+  // Dedicated heatmap fetch (independent of single-day fromDate/toDate selection)
+  useEffect(() => {
+    let cancelled = false;
+    let pFrom: string;
+    let pTo: string;
+    if (heatmapPeriod === 'rolling') {
+      const today = new Date();
+      const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const start = new Date(end);
+      start.setDate(start.getDate() - 364);
+      pFrom = toLocalDateKey(start.toISOString());
+      pTo = toLocalDateKey(end.toISOString());
+    } else {
+      const r = getYearRange(heatmapPeriod);
+      pFrom = r.from;
+      pTo = r.to;
+    }
+
+    setHeatmapLoading(true);
+    api
+      .timeline({
+        from: pFrom,
+        to: pTo,
+        granularity: 'day',
+        platforms: selectedPlatforms.length ? selectedPlatforms : undefined,
+        actions: selectedActions.length ? selectedActions : undefined,
+        limit: 1,
+        offset: 0,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        setHeatmapBuckets(res.buckets);
+        if (res.availableYears.length > 0) setAvailableYears(res.availableYears);
+      })
+      .catch(() => {
+        // non-fatal background heatmap load
+      })
+      .finally(() => {
+        if (!cancelled) setHeatmapLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [heatmapPeriod, selectedPlatforms, selectedActions, refreshToken]);
+
   const handleSelectYear = (year: number | null) => {
     setSelectedYear(year);
     setSelectedMonth(null);
+    setHeatmapPeriod(year === null ? 'rolling' : year);
     if (year === null) {
       setFromDate('');
       setToDate('');
@@ -214,6 +265,48 @@ export function TimelineView({
       const r = getYearRange(year);
       setFromDate(r.from);
       setToDate(r.to);
+    }
+  };
+
+  const handleChangeHeatmapPeriod = (p: HeatmapPeriod) => {
+    setHeatmapPeriod(p);
+    if (p === 'rolling') {
+      setSelectedYear(null);
+      setSelectedMonth(null);
+      setFromDate('');
+      setToDate('');
+    } else {
+      setSelectedYear(p);
+      setSelectedMonth(null);
+      const r = getYearRange(p);
+      setFromDate(r.from);
+      setToDate(r.to);
+    }
+  };
+
+  const selectedSingleDate = fromDate && fromDate === toDate ? fromDate : null;
+
+  const handleSelectHeatmapDate = (date: string | null) => {
+    if (date) {
+      setFromDate(date);
+      setToDate(date);
+      const [y, m] = date.split('-').map(Number);
+      if (y && m) {
+        setSelectedYear(y);
+        setSelectedMonth(m);
+      }
+    } else {
+      setSelectedMonth(null);
+      if (heatmapPeriod === 'rolling') {
+        setSelectedYear(null);
+        setFromDate('');
+        setToDate('');
+      } else {
+        setSelectedYear(heatmapPeriod);
+        const r = getYearRange(heatmapPeriod);
+        setFromDate(r.from);
+        setToDate(r.to);
+      }
     }
   };
 
@@ -387,6 +480,17 @@ export function TimelineView({
           </div>
         </form>
       )}
+
+      {/* GitHub-style 2D / 3D Activity Heatmap */}
+      <ActivityHeatmapCard
+        buckets={heatmapBuckets}
+        availableYears={availableYears}
+        period={heatmapPeriod}
+        onChangePeriod={handleChangeHeatmapPeriod}
+        selectedDate={selectedSingleDate}
+        onSelectDate={handleSelectHeatmapDate}
+        loading={heatmapLoading}
+      />
 
       {/* Signature Year / Month / Day Range Navigator */}
       <TimelineDateNavigator
