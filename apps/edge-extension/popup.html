@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recall 留痕 · 边缘助手</title>
+  <style>
+    :root {
+      --bg: #faf9f7;
+      --card: #ffffff;
+      --border: #e7e5e4;
+      --text: #1c1917;
+      --muted: #78716c;
+      --accent: #0f766e;
+      --accent-hover: #0d9488;
+      --danger: #e11d48;
+      --warn: #d97706;
+      --ok: #059669;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 360px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.45;
+      padding: 14px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+    }
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--text);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #a8a29e;
+    }
+    .dot.connected { background: var(--ok); }
+    .dot.connecting { background: var(--warn); }
+    .dot.error { background: var(--danger); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+    .field { margin-bottom: 8px; }
+    .field:last-child { margin-bottom: 0; }
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    input, textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 12px;
+      color: var(--text);
+      background: #fff;
+      outline: none;
+      font-family: inherit;
+    }
+    input:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+    }
+    textarea { resize: vertical; min-height: 48px; }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    button {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      background: var(--card);
+      color: var(--text);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover:not(:disabled) { background: #f5f5f4; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary {
+      background: var(--text);
+      color: #fff;
+      border-color: var(--text);
+    }
+    button.primary:hover:not(:disabled) { background: #292524; }
+    button.accent {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    button.accent:hover:not(:disabled) { background: var(--accent-hover); }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .tab-preview {
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      margin-bottom: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 6px;
+      word-break: break-word;
+    }
+    .toast {
+      display: none;
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      word-break: break-word;
+    }
+    .toast.show { display: block; }
+    .toast.ok { border-color: #a7f3d0; background: #ecfdf5; color: #065f46; }
+    .toast.err { border-color: #fecdd3; background: #fff1f2; color: #9f1239; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-mark">R</span>
+      <span>Recall 留痕 · 边缘助手</span>
+    </div>
+    <div class="status-pill" id="statusPill">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">未连接</span>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="card-title">快捷操作</div>
+    <div class="actions">
+      <button class="accent" id="syncNowBtn">立即同步 V2EX（收藏 / 回复 / 感谢）</button>
+    </div>
+    <div class="hint" id="lastSyncText">使用当前浏览器已登录的 V2EX 会话，免复制 Cookie。</div>
+  </section>
+
+  <section class="card">
+    <div class="card-title">一键留痕当前网页</div>
+    <div class="tab-preview" id="tabPreview">正在读取当前标签页...</div>
+    <div class="field">
+      <textarea id="noteInput" placeholder="可选：记录一句你为什么想留下这个页面..."></textarea>
+    </div>
+    <button id="saveTabBtn">一键留痕当前网页</button>
+  </section>
+
+  <section class="card">
+    <div class="card-title">Hub 连接设置</div>
+    <div class="field">
+      <label for="hubUrl">Hub 地址</label>
+      <input id="hubUrl" type="url" placeholder="http://127.0.0.1:3456" />
+    </div>
+    <div class="field">
+      <label for="edgeToken">Edge Auth Token</label>
+      <input id="edgeToken" type="password" placeholder="在 Recall 设置页复制 Token" />
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="nodeName">节点名称</label>
+        <input id="nodeName" type="text" placeholder="browser-edge" />
+      </div>
+      <div class="field">
+        <label for="v2exUsername">V2EX 用户名（可选）</label>
+        <input id="v2exUsername" type="text" placeholder="留空自动识别" />
+      </div>
+    </div>
+    <button class="primary" id="saveConnectBtn" style="margin-top: 8px;">保存并连接</button>
+  </section>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

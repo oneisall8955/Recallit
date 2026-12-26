@@ -1,0 +1,24 @@
+{
+  "name": "recall",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Recall (留痕 / 觅迹) — Self-hosted personal memory & trace search hub",
+  "type": "module",
+  "packageManager": "pnpm@9.15.3",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --stream -r --filter @recall/server --filter @recall/web dev",
+    "dev:server": "pnpm --filter @recall/server dev",
+    "dev:web": "pnpm --filter @recall/web dev",
+    "build": "pnpm --filter @recall/shared build && pnpm --filter @recall/web build && pnpm --filter @recall/server build",
+    "start": "node apps/server/dist/index.js",
+    "serve": "pnpm build && pnpm start",
+    "edge": "node apps/server/dist/edge/agent.js",
+    "dev:edge": "pnpm --filter @recall/server exec tsx src/edge/agent.ts",
+    "build:desktop": "powershell -NoProfile -ExecutionPolicy Bypass -File apps/edge-desktop/build.ps1",
+    "test": "pnpm --filter @recall/server test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

@@ -1,0 +1,54 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs & binaries
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+*.exe
+*.old.exe
+*.pdb
+*.dll
+
+# Private databases & runtime data
+data/
+**/data/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+backups/
+*.bak
+
+# Env & local secrets/configs
+.env
+.env.*
+!.env.example
+.secrets/
+*.pem
+*.key
+*.pfx
+*.p12
+cookies.txt
+RecallEdge.config.json
+config.local.*
+
+# Logs, OS, IDE & AI tool dirs
+*.log
+pnpm-debug.log*
+npm-debug.log*
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+.claude/
+.cursor/
+.gemini/
+tmp/
+temp/

@@ -1,0 +1,18 @@
+{
+  "name": "Recall · 留痕",
+  "short_name": "留痕",
+  "description": "个人零碎记忆与痕迹引擎 — 时间线、混合快搜与 AI 追忆",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f5f2",
+  "theme_color": "#1c1917",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
