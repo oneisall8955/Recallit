@@ -198,19 +198,25 @@ scrape_configs:
 
 ## CI/CD 与发版流程
 
-仓库内置两条 GitHub Actions 工作流（仅使用内置 `GITHUB_TOKEN`，无需额外 Secrets）：
+仓库采用主流的 **PR 校验 → `main` Nightly → `release` 正式发版** 三段式 GitHub Actions 工作流（仅使用内置 `GITHUB_TOKEN`，无需额外 Secrets）：
 
-1. **`.github/workflows/ci.yml`**（`push main` / `pull_request`）：
+1. **`.github/workflows/ci.yml`**（向 `main` / `release` 提交 PR 时触发）：
    - `verify-linux`：运行 `pnpm install --frozen-lockfile` → `pnpm typecheck` → `pnpm test` → `pnpm build` → `pnpm bundle:server`。
    - `verify-windows-desktop`：编译验证 `RecallEdge.exe` 与 `RecallDesktop.exe`。
-2. **`.github/workflows/release.yml`**（推送 `v*` 标签或手动 `workflow_dispatch`）：
-   - 推送多架构镜像至 `ghcr.io/oneisall8955/recallit`（`linux/amd64` + `linux/arm64`）。
-   - 执行 `scripts/pack-windows.ps1` 构建并冒烟测试 Windows 发布包。
-   - 自动发布 GitHub Release，附带 `Recallit-Hub-Edge-AllInOne-Windows-x64.zip`、`Recallit-Edge-Windows-x64.zip`、`RecallEdge-Windows-x64.exe` 与 `SHA256SUMS.txt`。
+2. **`.github/workflows/nightly.yml`**（合并或推送到 `main` 分支时自动触发）：
+   - 构建并推送多架构预览镜像至 `ghcr.io/oneisall8955/recallit:nightly`（同时保留 `:nightly-<date>-<sha>`）。
+   - 执行 `scripts/pack-windows.ps1` 构建并冒烟测试两款 Windows 桌面预览包。
+   - 滚动更新 `nightly` GitHub **Pre-release**（不影响正式版 `:latest`）。
+3. **`.github/workflows/release.yml`**（合并或推送到 `release` 分支、推送 `v*` 标签或手动 `workflow_dispatch` 时触发）：
+   - 自动读取 `package.json` 的 `version`（如 `0.1.0` → `v0.1.0`），也支持通过标签或手动参数覆盖。
+   - 推送多架构正式镜像至 `ghcr.io/oneisall8955/recallit`（`:v0.1.0`、`:0.1.0`、`:0.1`、`:latest`、`:sha-<short>`）。
+   - 自动创建正式 GitHub Release 并附带 `Recallit-Hub-Edge-AllInOne-Windows-x64.zip`、`Recallit-Edge-Windows-x64.zip`、`RecallEdge-Windows-x64.exe` 与 `SHA256SUMS.txt`。
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+# 日常合并到 main 会自动构建 Nightly；发布正式版只需更新 package.json 版本后合并到 release 分支：
+git checkout release
+git merge main
+git push origin release
 ```
 
 ## 常用脚本

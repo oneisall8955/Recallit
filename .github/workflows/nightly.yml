@@ -1,0 +1,205 @@
+name: Nightly
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: nightly-build
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (Typecheck, Tests & Build)
+    runs-on: ubuntu-latest
+    outputs:
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+      build_date: ${{ steps.meta.outputs.build_date }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compute nightly metadata
+        id: meta
+        shell: bash
+        run: |
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          BUILD_DATE="$(date -u +%Y%m%d)"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "build_date=${BUILD_DATE}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.3
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Bundle server
+        run: pnpm bundle:server
+
+  docker:
+    name: Build & Push Nightly Image (GHCR)
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=nightly
+            type=raw,value=nightly-${{ needs.verify.outputs.build_date }}-${{ needs.verify.outputs.short_sha }}
+
+      - name: Build and push multi-arch nightly image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  windows:
+    name: Pack Windows Nightly Releases
+    runs-on: windows-latest
+    needs: verify
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.3
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Pack Windows nightly artifacts
+        shell: pwsh
+        run: |
+          $ver = "nightly-${{ needs.verify.outputs.short_sha }}"
+          Write-Host "Packing Windows nightly for version: $ver"
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-windows.ps1 -Version $ver
+
+      - name: Upload Windows nightly assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-nightly-assets
+          path: release/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish Rolling Nightly Pre-Release
+    runs-on: ubuntu-latest
+    needs: [verify, docker, windows]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download Windows nightly assets
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-nightly-assets
+          path: release
+
+      - name: Move rolling nightly tag & generate notes
+        shell: bash
+        run: |
+          SHORT_SHA="${{ needs.verify.outputs.short_sha }}"
+          BUILD_DATE="${{ needs.verify.outputs.build_date }}"
+          BUILT_AT="$(date -u '+%Y-%m-%d %H:%M UTC')"
+          IMAGE_REPO="$(echo "ghcr.io/${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f nightly "${GITHUB_SHA}"
+          git push -f origin refs/tags/nightly
+
+          cat > release/NIGHTLY_NOTES.md <<EOF
+          ## Recall (留痕 / 觅迹) Nightly Build (\`${SHORT_SHA}\`)
+
+          > 自动从 \`main\` 分支构建的滚动预览版（构建时间：${BUILT_AT}，Commit：\`${GITHUB_SHA}\`）。
+          > 正式稳定版请使用 [Releases Latest](https://github.com/${{ github.repository }}/releases/latest)。
+
+          ### Docker Multi-Arch Nightly Image (linux/amd64 & linux/arm64)
+
+          \`\`\`bash
+          docker pull ${IMAGE_REPO}:nightly
+          # 或固定本次构建版本：
+          docker pull ${IMAGE_REPO}:nightly-${BUILD_DATE}-${SHORT_SHA}
+
+          docker run -d --name recall --restart unless-stopped \\
+            -p 3456:3456 -v "\$(pwd)/data:/data" \\
+            ${IMAGE_REPO}:nightly
+          \`\`\`
+
+          ### Windows Desktop Nightly Distributions
+
+          - **桌面一体版（内嵌 Hub + Edge，解压即用）**: \`Recallit-Hub-Edge-AllInOne-Windows-x64.zip\` — 解压后双击 \`RecallDesktop.exe\`。
+          - **独立边缘客户端（仅 Edge）**: \`Recallit-Edge-Windows-x64.zip\` 或 \`RecallEdge-Windows-x64.exe\`。
+          - **校验文件**: \`SHA256SUMS.txt\`。
+          EOF
+
+      - name: Update GitHub Pre-Release (nightly)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: Recall Nightly (${{ needs.verify.outputs.short_sha }})
+          prerelease: true
+          make_latest: 'false'
+          body_path: release/NIGHTLY_NOTES.md
+          files: |
+            release/RecallEdge-Windows-x64.exe
+            release/Recallit-Edge-Windows-x64.zip
+            release/Recallit-Hub-Edge-AllInOne-Windows-x64.zip
+            release/SHA256SUMS.txt

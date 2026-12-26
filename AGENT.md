@@ -63,8 +63,9 @@ apps/edge-desktop/
   generate-icon.ps1 / RecallEdge.ico # Multi-res ARGB brand icon
   build.ps1                          # Dual-target csc.exe compiler script
 scripts/pack-windows.ps1             # Release packager + smoke test + SHA256SUMS.txt
-.github/workflows/ci.yml             # Linux + Windows CI verification
-.github/workflows/release.yml        # Multi-arch GHCR Docker + Windows Release publisher
+.github/workflows/ci.yml             # PR CI checks (Linux + Windows desktop build)
+.github/workflows/nightly.yml        # main branch -> rolling Nightly GHCR (:nightly) & Pre-release
+.github/workflows/release.yml        # release branch / v* tag -> GHCR (:latest) & formal Release
 ```
 
 ## 2. Common Commands
