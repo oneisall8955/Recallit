@@ -514,6 +514,14 @@ export default function App() {
               发行版 Releases
             </a>
             <a
+              href={`${REPO_URL}/blob/main/docs/roadmap/cloudflare-workers-hub.md`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-ink transition-colors"
+            >
+              路线图
+            </a>
+            <a
               href={`${REPO_URL}/issues`}
               target="_blank"
               rel="noopener noreferrer"
